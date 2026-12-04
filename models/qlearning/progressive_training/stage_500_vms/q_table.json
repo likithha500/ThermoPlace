@@ -40,7 +40,7 @@
     "warm_threshold_c": 65.0
   },
   "training_metadata": {
-    "training_completed_at": "2026-12-04T11:18:10.700284",
+    "training_completed_at": "2026-12-04T13:51:47.502583",
     "total_episodes": 100,
     "final_epsilon": 0.1346580429260134,
     "training_config": {
@@ -72,24 +72,37 @@
       "disk_io_per_host": 100000.0,
       "w_disk_penalty": 0.0
     },
-    "total_q_updates": 3403,
-    "total_placements": 3403,
-    "total_rejections": 15197
+    "total_q_updates": 3184,
+    "total_placements": 3184,
+    "total_rejections": 46816
   },
-  "num_entries": 252,
+  "num_entries": 365,
   "entries": [
     {
       "state": [
         "LARGE",
         "MEDIUM",
         "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.8938437001679596
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "LOW",
         "LOW",
         "LOW",
         "COOL",
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.09086585823088
+      "q_value": 9.80275623772363
     },
     {
       "state": [
@@ -102,7 +115,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.213859650352209
+      "q_value": 9.86285086657905
     },
     {
       "state": [
@@ -115,7 +128,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.390793128182656
+      "q_value": 9.934768843590245
     },
     {
       "state": [
@@ -128,7 +141,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.424096535616995
+      "q_value": 9.668552818353733
     },
     {
       "state": [
@@ -141,7 +154,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.800701456970952
+      "q_value": 9.367607309493927
     },
     {
       "state": [
@@ -154,7 +167,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.56692428911551
+      "q_value": 9.626529674053947
     },
     {
       "state": [
@@ -167,7 +180,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 8.653567881633306
+      "q_value": 9.832186403792067
     },
     {
       "state": [
@@ -180,7 +193,59 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.236908301524439
+      "q_value": 10.028746643552779
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 3.1405478923581014
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.9067943223203717
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 3.6656267438406043
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 7.15009294732146
     },
     {
       "state": [
@@ -193,7 +258,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 0.971919917625548
+      "q_value": 5.995632553144543
     },
     {
       "state": [
@@ -206,7 +271,20 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 1.8356693429612738
+      "q_value": 7.639497614178013
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 1.69633503385066
     },
     {
       "state": [
@@ -219,7 +297,59 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 2.5831687176178195
+      "q_value": 2.4238501489584827
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.9252607986575747
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 0.8943976861880346
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 1.73872838730223
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.9035506969856517
     },
     {
       "state": [
@@ -232,7 +362,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 3.290154665048004
+      "q_value": 8.652760050796115
     },
     {
       "state": [
@@ -245,7 +375,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 5.933497372175918
+      "q_value": 8.181520462210562
     },
     {
       "state": [
@@ -258,7 +388,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 4.974620617041177
+      "q_value": 9.992260266696475
     },
     {
       "state": [
@@ -271,7 +401,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 5.795981690745032
+      "q_value": 9.873585362002737
     },
     {
       "state": [
@@ -284,7 +414,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 5.079687084185506
+      "q_value": 3.8004594389396096
     },
     {
       "state": [
@@ -297,7 +427,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 3.26129739511967
+      "q_value": 9.520225814621998
     },
     {
       "state": [
@@ -310,7 +440,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 8.07667420726671
+      "q_value": 7.546499055047934
     },
     {
       "state": [
@@ -323,7 +453,20 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 1.8068480051270202
+      "q_value": 10.050132854890519
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.8918162050141376
     },
     {
       "state": [
@@ -336,7 +479,20 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 5.570844284691261
+      "q_value": 5.256321559697808
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 1.7049553330933909
     },
     {
       "state": [
@@ -349,7 +505,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 0.9151797272149281
+      "q_value": 4.2714687526703345
     },
     {
       "state": [
@@ -362,7 +518,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 0.9105379769502439
+      "q_value": 5.202149249260763
     },
     {
       "state": [
@@ -375,7 +531,20 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 1.7515407252364716
+      "q_value": 3.2345167161860138
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 4.852962182932551
     },
     {
       "state": [
@@ -388,7 +557,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 3.9062740780122915
+      "q_value": 3.1451242950589884
     },
     {
       "state": [
@@ -401,7 +570,59 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 3.3231918186252956
+      "q_value": 2.484704044245752
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.9080239493629698
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 0.8993661630271078
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 4.85813165292542
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 0.9622812502036077
     },
     {
       "state": [
@@ -414,7 +635,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.247534181836985
+      "q_value": 9.631354481528483
     },
     {
       "state": [
@@ -427,7 +648,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.515378791654712
+      "q_value": 10.094482656276348
     },
     {
       "state": [
@@ -440,7 +661,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.220753067397377
+      "q_value": 9.67735402783093
     },
     {
       "state": [
@@ -453,7 +674,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.154503469123185
+      "q_value": 9.624786371421015
     },
     {
       "state": [
@@ -466,7 +687,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.297758174503876
+      "q_value": 10.150410749644326
     },
     {
       "state": [
@@ -479,7 +700,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.443367872377479
+      "q_value": 9.621914467407331
     },
     {
       "state": [
@@ -492,7 +713,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.254068632815459
+      "q_value": 9.84047838286388
     },
     {
       "state": [
@@ -505,7 +726,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.130516250559445
+      "q_value": 9.71552416209627
     },
     {
       "state": [
@@ -518,7 +739,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 0.9316228120194732
+      "q_value": 0.8958290824582422
     },
     {
       "state": [
@@ -531,7 +752,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 0.9400423733043015
+      "q_value": 1.7378092363014463
     },
     {
       "state": [
@@ -544,7 +765,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 3.1442197155294838
+      "q_value": 2.41247708306113
     },
     {
       "state": [
@@ -557,7 +778,20 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 0.9368785361355791
+      "q_value": 7.071575684308188
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 7.417559341462215
     },
     {
       "state": [
@@ -570,7 +804,20 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 1.7729169334547574
+      "q_value": 5.321456486374693
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 0.9288963410253779
     },
     {
       "state": [
@@ -583,7 +830,59 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 8.943227727624123
+      "q_value": 1.6686035504977719
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 0.9099603131147808
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 1.7703414698239506
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.9281108985278665
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 1.792997884811078
     },
     {
       "state": [
@@ -596,7 +895,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 1.754535872561323
+      "q_value": 0.9065707621388954
     },
     {
       "state": [
@@ -609,7 +908,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.780079240801342
+      "q_value": 6.692095571902332
     },
     {
       "state": [
@@ -622,7 +921,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.737432544475666
+      "q_value": 7.1976244695442295
     },
     {
       "state": [
@@ -635,7 +934,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.601023630604374
+      "q_value": 4.789643163792215
     },
     {
       "state": [
@@ -648,7 +947,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.513505321190573
+      "q_value": 9.516525122326605
     },
     {
       "state": [
@@ -661,7 +960,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.669235386498624
+      "q_value": 4.731374611087803
     },
     {
       "state": [
@@ -674,7 +973,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.884403708906156
+      "q_value": 9.811996730628291
     },
     {
       "state": [
@@ -687,7 +986,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.507181207870666
+      "q_value": 6.953163574247583
     },
     {
       "state": [
@@ -700,7 +999,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 8.941408962861257
+      "q_value": 7.668036701956425
     },
     {
       "state": [
@@ -713,20 +1012,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.202897431905626
-    },
-    {
-      "state": [
-        "LARGE",
-        "SMALL",
-        "MEDIUM",
-        "MEDIUM",
-        "LOW",
-        "COOL",
-        "COOL"
-      ],
-      "action": "R0_H1",
-      "q_value": 1.7967148351907911
+      "q_value": 0.9240141407237424
     },
     {
       "state": [
@@ -739,7 +1025,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 5.34563504747459
+      "q_value": 3.808203581844407
     },
     {
       "state": [
@@ -752,7 +1038,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 1.7464590084440685
+      "q_value": 3.7701405259626526
     },
     {
       "state": [
@@ -765,7 +1051,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 8.936859729279892
+      "q_value": 3.9028809260866746
     },
     {
       "state": [
@@ -778,7 +1064,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 1.8328382574589992
+      "q_value": 2.550473094041318
     },
     {
       "state": [
@@ -791,7 +1077,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 8.191533034448785
+      "q_value": 3.80556238144799
     },
     {
       "state": [
@@ -804,7 +1090,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 8.8468630176836
+      "q_value": 3.0835957796934705
     },
     {
       "state": [
@@ -817,7 +1103,46 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 5.654261121804713
+      "q_value": 2.5149887737629326
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 2.445098823220247
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 1.7584968147521725
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 1.735428100501665
     },
     {
       "state": [
@@ -830,7 +1155,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 2.5217136320145452
+      "q_value": 2.528639743005031
     },
     {
       "state": [
@@ -843,7 +1168,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 1.7623458268193635
+      "q_value": 1.7637942287029935
     },
     {
       "state": [
@@ -856,7 +1181,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 2.5090600528732194
+      "q_value": 1.741298603193791
     },
     {
       "state": [
@@ -869,7 +1194,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 3.1935026789353658
+      "q_value": 1.7888513701720046
     },
     {
       "state": [
@@ -882,7 +1207,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 5.4441157379667775
+      "q_value": 8.631761304717106
     },
     {
       "state": [
@@ -895,7 +1220,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 8.487383937947763
+      "q_value": 7.530378117544869
     },
     {
       "state": [
@@ -908,7 +1233,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.039598448108215
+      "q_value": 8.644603340317229
     },
     {
       "state": [
@@ -921,7 +1246,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.160207094725427
+      "q_value": 9.431760872395124
     },
     {
       "state": [
@@ -934,7 +1259,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 6.839851750946417
+      "q_value": 6.342687271579663
     },
     {
       "state": [
@@ -947,7 +1272,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 8.61434018527956
+      "q_value": 8.773670151075642
     },
     {
       "state": [
@@ -960,7 +1285,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 7.992849414126691
+      "q_value": 7.6881116843143715
     },
     {
       "state": [
@@ -973,7 +1298,46 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 8.763720940185426
+      "q_value": 8.521792354409971
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 0.8427064918303722
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.8459766772893046
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.8504366169195046
     },
     {
       "state": [
@@ -986,7 +1350,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 7.382222152999808
+      "q_value": 6.3613284756537505
     },
     {
       "state": [
@@ -999,7 +1363,20 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 2.5458442311686653
+      "q_value": 4.255743604042366
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 6.378546610208062
     },
     {
       "state": [
@@ -1012,7 +1389,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 4.3310318061467035
+      "q_value": 5.9633537847035845
     },
     {
       "state": [
@@ -1025,7 +1402,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 7.640462880142971
+      "q_value": 4.791933022755195
     },
     {
       "state": [
@@ -1038,7 +1415,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 5.324224236102358
+      "q_value": 6.669008841829705
     },
     {
       "state": [
@@ -1051,7 +1428,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 8.416727652390009
+      "q_value": 5.619790707087481
     },
     {
       "state": [
@@ -1064,7 +1441,33 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 7.181455399861857
+      "q_value": 7.629549807203652
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.8931504435053136
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.8822920711761582
     },
     {
       "state": [
@@ -1077,7 +1480,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.936673066883845
+      "q_value": 8.842652571856256
     },
     {
       "state": [
@@ -1090,7 +1493,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.592704149287554
+      "q_value": 9.486828616887488
     },
     {
       "state": [
@@ -1103,7 +1506,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.145408049057147
+      "q_value": 9.210313533765136
     },
     {
       "state": [
@@ -1116,7 +1519,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.093873231534213
+      "q_value": 9.292380965311947
     },
     {
       "state": [
@@ -1129,7 +1532,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.928995631980001
+      "q_value": 8.985241793140407
     },
     {
       "state": [
@@ -1142,7 +1545,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.422275857303696
+      "q_value": 8.961686595042927
     },
     {
       "state": [
@@ -1155,7 +1558,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.24715577586783
+      "q_value": 9.166513392485436
     },
     {
       "state": [
@@ -1168,7 +1571,59 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.141478033010815
+      "q_value": 8.949400359067084
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 5.021500735293353
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.8621870299065867
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 1.7177222491777475
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 5.384044583362254
     },
     {
       "state": [
@@ -1181,7 +1636,33 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 0.9297225896408939
+      "q_value": 4.332962090808868
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 3.127651309781955
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 2.3329272601926405
     },
     {
       "state": [
@@ -1194,7 +1675,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 7.400442752419892
+      "q_value": 0.8611429922478347
     },
     {
       "state": [
@@ -1207,7 +1688,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 2.510204708511032
+      "q_value": 2.4749523017660575
     },
     {
       "state": [
@@ -1220,7 +1701,20 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 0.944478604437245
+      "q_value": 0.8752798064209213
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 2.4557920523615726
     },
     {
       "state": [
@@ -1233,7 +1727,33 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 0.8838629683358361
+      "q_value": 5.54574622363017
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 4.777781637509714
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 3.115670899854999
     },
     {
       "state": [
@@ -1246,7 +1766,20 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 2.438191354862511
+      "q_value": 3.0921053059705472
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 2.408425838595879
     },
     {
       "state": [
@@ -1259,7 +1792,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 8.786035761783765
+      "q_value": 9.892228022272723
     },
     {
       "state": [
@@ -1272,7 +1805,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.692382889101017
+      "q_value": 9.589287638885935
     },
     {
       "state": [
@@ -1285,7 +1818,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.356308071444168
+      "q_value": 9.510451509748068
     },
     {
       "state": [
@@ -1298,7 +1831,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.24631840244567
+      "q_value": 9.46469918144443
     },
     {
       "state": [
@@ -1311,7 +1844,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 8.987927525662831
+      "q_value": 10.168987209391261
     },
     {
       "state": [
@@ -1324,7 +1857,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.493796919745087
+      "q_value": 9.57884534749925
     },
     {
       "state": [
@@ -1337,7 +1870,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.333637184555224
+      "q_value": 9.785319746653006
     },
     {
       "state": [
@@ -1350,7 +1883,46 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.227830419479485
+      "q_value": 9.194131858637554
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 1.545266044950238
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 3.406430244050585
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.8169898915516328
     },
     {
       "state": [
@@ -1363,7 +1935,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 8.510428979839821
+      "q_value": 8.666681622900313
     },
     {
       "state": [
@@ -1376,7 +1948,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 5.252420135326945
+      "q_value": 8.44236618170417
     },
     {
       "state": [
@@ -1389,7 +1961,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 4.846700919729335
+      "q_value": 8.68169440367983
     },
     {
       "state": [
@@ -1402,7 +1974,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 3.750666437251858
+      "q_value": 9.100003313917744
     },
     {
       "state": [
@@ -1415,7 +1987,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 8.336458072391524
+      "q_value": 8.72961296126639
     },
     {
       "state": [
@@ -1428,7 +2000,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 1.7557287322090147
+      "q_value": 9.087045067830761
     },
     {
       "state": [
@@ -1441,7 +2013,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 8.464224245689653
+      "q_value": 8.664988789845374
     },
     {
       "state": [
@@ -1454,7 +2026,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 8.787326282590605
+      "q_value": 8.934431036457504
     },
     {
       "state": [
@@ -1466,8 +2038,47 @@
         "COOL",
         "COOL"
       ],
-      "action": "R1_H2",
-      "q_value": 1.0359113590127078
+      "action": "R0_H1",
+      "q_value": 4.122666365175505
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 3.018511632045847
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 3.0656055136556555
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.8850843199157383
     },
     {
       "state": [
@@ -1480,7 +2091,33 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 0.9528354249338206
+      "q_value": 0.8839845902143875
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "HIGH",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.8029710288367075
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "HIGH",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.7882375392153903
     },
     {
       "state": [
@@ -1493,7 +2130,150 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 0.9636065107979583
+      "q_value": 3.319593951673228
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 8.12350606911666
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 8.43059455777709
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 3.1249564499875326
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 3.816014600195078
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 2.5138151183025674
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 4.527537980230081
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 4.239671819027883
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 1.6303409916147167
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 1.599010190708459
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.7798662175778455
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.9364829752958235
     },
     {
       "state": [
@@ -1506,7 +2286,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 0.9292540660250869
+      "q_value": 7.144319630260644
     },
     {
       "state": [
@@ -1519,7 +2299,111 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 0.9876344100852944
+      "q_value": 6.3130225465802265
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 3.1297978919602754
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 1.0126812545454904
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 3.055053362938219
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 2.4234009241742136
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.8701144574983541
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.8391122166236129
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.7801779359452353
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.9637123079754675
     },
     {
       "state": [
@@ -1532,7 +2416,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.90153341911219
+      "q_value": 9.44033339321241
     },
     {
       "state": [
@@ -1545,7 +2429,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.591917361415968
+      "q_value": 10.003929371524872
     },
     {
       "state": [
@@ -1558,7 +2442,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.337726883281558
+      "q_value": 9.47319106747281
     },
     {
       "state": [
@@ -1571,7 +2455,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.411369447461214
+      "q_value": 9.409686723812417
     },
     {
       "state": [
@@ -1584,7 +2468,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.875038682450235
+      "q_value": 8.06776447999731
     },
     {
       "state": [
@@ -1597,7 +2481,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.510157313200265
+      "q_value": 9.4980872396586
     },
     {
       "state": [
@@ -1610,7 +2494,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.366309175780614
+      "q_value": 9.208221643714005
     },
     {
       "state": [
@@ -1623,7 +2507,20 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.385011428833787
+      "q_value": 9.467435609178052
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.8783767014302803
     },
     {
       "state": [
@@ -1636,7 +2533,20 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 1.804647965888709
+      "q_value": 1.7043496815093802
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 5.403825887641509
     },
     {
       "state": [
@@ -1649,7 +2559,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 0.9538365877160763
+      "q_value": 4.470715906574491
     },
     {
       "state": [
@@ -1662,7 +2572,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 0.9228065300933315
+      "q_value": 3.122826207420588
     },
     {
       "state": [
@@ -1675,7 +2585,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 0.919716938618
+      "q_value": 0.9401476371187152
     },
     {
       "state": [
@@ -1688,7 +2598,59 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 1.8493545827747946
+      "q_value": 0.8797958179331012
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 1.7098172574188082
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 1.760393425006351
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 1.7572866747810538
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 3.115917403138663
     },
     {
       "state": [
@@ -1701,7 +2663,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 5.607054499107385
+      "q_value": 9.874008418058615
     },
     {
       "state": [
@@ -1714,7 +2676,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 1.8431155209447334
+      "q_value": 8.601435327238102
     },
     {
       "state": [
@@ -1727,7 +2689,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 3.366366542002241
+      "q_value": 7.623987833938346
     },
     {
       "state": [
@@ -1740,7 +2702,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 0.958703061902504
+      "q_value": 9.513725381554565
     },
     {
       "state": [
@@ -1753,7 +2715,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 3.323265378705786
+      "q_value": 7.0057056649116936
     },
     {
       "state": [
@@ -1766,7 +2728,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 5.503403948094764
+      "q_value": 7.389605383014625
     },
     {
       "state": [
@@ -1779,7 +2741,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 5.4999730121270005
+      "q_value": 9.858921248903389
     },
     {
       "state": [
@@ -1792,7 +2754,59 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 0.9602619670585281
+      "q_value": 8.938807425212033
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.8200907797480727
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 0.8099340771924459
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.8238414579014114
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.8092591626571093
     },
     {
       "state": [
@@ -1805,7 +2819,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 4.647052333955758
+      "q_value": 2.5286996320794692
     },
     {
       "state": [
@@ -1818,7 +2832,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 0.978924807284594
+      "q_value": 0.9101926184449461
     },
     {
       "state": [
@@ -1831,7 +2845,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 1.0192752768262776
+      "q_value": 2.537237443897754
     },
     {
       "state": [
@@ -1844,7 +2858,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 5.669029405997069
+      "q_value": 1.7154145408594614
     },
     {
       "state": [
@@ -1857,7 +2871,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 1.8896285158603572
+      "q_value": 1.8086948587997185
     },
     {
       "state": [
@@ -1870,7 +2884,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 6.6170100229426065
+      "q_value": 0.9012199127467785
     },
     {
       "state": [
@@ -1883,7 +2897,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 2.5885345692235036
+      "q_value": 3.8203823016558744
     },
     {
       "state": [
@@ -1896,7 +2910,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 5.268474645214707
+      "q_value": 8.71856375880336
     },
     {
       "state": [
@@ -1909,7 +2923,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 3.7923822212750533
+      "q_value": 6.0396580805462365
     },
     {
       "state": [
@@ -1922,7 +2936,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 3.1703580837957426
+      "q_value": 7.8126049404919655
     },
     {
       "state": [
@@ -1935,7 +2949,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 2.4914756735448496
+      "q_value": 8.380981889261612
     },
     {
       "state": [
@@ -1948,7 +2962,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 7.996796059614317
+      "q_value": 7.1277575407899345
     },
     {
       "state": [
@@ -1961,7 +2975,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 3.1895437953608754
+      "q_value": 8.302845966621934
     },
     {
       "state": [
@@ -1974,7 +2988,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 5.186575333016667
+      "q_value": 8.279690191426957
     },
     {
       "state": [
@@ -1987,7 +3001,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 7.813359214633497
+      "q_value": 8.143904458632216
     },
     {
       "state": [
@@ -2000,7 +3014,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.218717986692038
+      "q_value": 9.895124116656568
     },
     {
       "state": [
@@ -2013,7 +3027,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.48455219807293
+      "q_value": 10.041381659398521
     },
     {
       "state": [
@@ -2026,7 +3040,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.324557582329469
+      "q_value": 9.440506595306076
     },
     {
       "state": [
@@ -2039,7 +3053,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.32110563686662
+      "q_value": 9.54566020138637
     },
     {
       "state": [
@@ -2052,7 +3066,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.283331747517247
+      "q_value": 10.195198658684447
     },
     {
       "state": [
@@ -2065,7 +3079,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.425612656365384
+      "q_value": 9.627826408963283
     },
     {
       "state": [
@@ -2078,7 +3092,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.306150264132802
+      "q_value": 9.804628844951122
     },
     {
       "state": [
@@ -2091,7 +3105,72 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.242472347273786
+      "q_value": 9.37713747355081
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.8718846737280492
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 0.8426159593861278
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 3.96958912579635
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.8556989834698234
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 1.606046786912037
     },
     {
       "state": [
@@ -2104,7 +3183,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.277652455337538
+      "q_value": 9.877054189573524
     },
     {
       "state": [
@@ -2117,7 +3196,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.359851647919676
+      "q_value": 9.641889584517088
     },
     {
       "state": [
@@ -2130,7 +3209,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.164112268586605
+      "q_value": 9.307655631980614
     },
     {
       "state": [
@@ -2143,7 +3222,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.25982412862547
+      "q_value": 9.209047921255278
     },
     {
       "state": [
@@ -2156,7 +3235,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.242429599625023
+      "q_value": 9.405092473335076
     },
     {
       "state": [
@@ -2169,7 +3248,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.332604378247337
+      "q_value": 9.429029387882695
     },
     {
       "state": [
@@ -2182,7 +3261,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.166893752235504
+      "q_value": 9.789806590149073
     },
     {
       "state": [
@@ -2195,7 +3274,46 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.246770146863549
+      "q_value": 9.154900329036012
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 1.6312164146240598
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 1.7664356626449131
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.9281108985278665
     },
     {
       "state": [
@@ -2208,7 +3326,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 6.940704184909526
+      "q_value": 9.049503104439655
     },
     {
       "state": [
@@ -2221,7 +3339,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 8.519265166921421
+      "q_value": 9.414879275611444
     },
     {
       "state": [
@@ -2234,7 +3352,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.04948500474568
+      "q_value": 9.366596282559025
     },
     {
       "state": [
@@ -2247,7 +3365,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 8.747800016655376
+      "q_value": 9.353725406593583
     },
     {
       "state": [
@@ -2260,7 +3378,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 8.207032410606976
+      "q_value": 9.6985066613227
     },
     {
       "state": [
@@ -2273,7 +3391,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 8.733645246514254
+      "q_value": 9.58739803556015
     },
     {
       "state": [
@@ -2286,7 +3404,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 8.709166563988946
+      "q_value": 9.546406443799121
     },
     {
       "state": [
@@ -2299,7 +3417,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.291854633371322
+      "q_value": 9.278795389985143
     },
     {
       "state": [
@@ -2311,8 +3429,47 @@
         "COOL",
         "COOL"
       ],
-      "action": "R0_H2",
-      "q_value": 0.8800755077488209
+      "action": "R0_H3",
+      "q_value": 4.93495538221153
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 6.705605357340313
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 3.5945670667437426
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 1.7005082055692466
     },
     {
       "state": [
@@ -2325,7 +3482,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 2.359114631081855
+      "q_value": 4.525241688927359
     },
     {
       "state": [
@@ -2338,7 +3495,33 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 0.8638012057724187
+      "q_value": 3.0530116263021143
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 3.091154729675516
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 1.7191135953445624
     },
     {
       "state": [
@@ -2351,7 +3534,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 1.7158629224290733
+      "q_value": 0.8959396692138452
     },
     {
       "state": [
@@ -2364,7 +3547,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 7.177405460494353
+      "q_value": 8.898991037143002
     },
     {
       "state": [
@@ -2377,7 +3560,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 8.517398166754978
+      "q_value": 7.839160003661256
     },
     {
       "state": [
@@ -2390,7 +3573,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 7.973928725303251
+      "q_value": 8.272575571006474
     },
     {
       "state": [
@@ -2403,7 +3586,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 8.54254590714042
+      "q_value": 8.378895430005084
     },
     {
       "state": [
@@ -2416,7 +3599,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.815023376540527
+      "q_value": 8.353520827138318
     },
     {
       "state": [
@@ -2429,7 +3612,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 7.82397604037455
+      "q_value": 9.188311994596596
     },
     {
       "state": [
@@ -2442,7 +3625,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 7.993508946586399
+      "q_value": 8.568299639755054
     },
     {
       "state": [
@@ -2455,7 +3638,33 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 7.889900418060108
+      "q_value": 8.87821131412372
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.8254497032428678
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 1.5765841097567015
     },
     {
       "state": [
@@ -2468,7 +3677,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 7.686282665922291
+      "q_value": 5.1939859033281
     },
     {
       "state": [
@@ -2481,7 +3690,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 3.8379281067364115
+      "q_value": 5.15603695076763
     },
     {
       "state": [
@@ -2494,7 +3703,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 5.951473103399948
+      "q_value": 0.9217091305944994
     },
     {
       "state": [
@@ -2507,7 +3716,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 4.283864473711216
+      "q_value": 4.147999721708579
     },
     {
       "state": [
@@ -2520,7 +3729,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 6.644087583551893
+      "q_value": 5.558753290029952
     },
     {
       "state": [
@@ -2533,7 +3742,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 5.251420204647064
+      "q_value": 4.7785791604688
     },
     {
       "state": [
@@ -2546,7 +3755,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 7.580909450026695
+      "q_value": 3.759471124596045
     },
     {
       "state": [
@@ -2559,7 +3768,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.026856071910638
+      "q_value": 7.003184442582221
     },
     {
       "state": [
@@ -2572,7 +3781,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 7.132284669140518
+      "q_value": 9.665579722164654
     },
     {
       "state": [
@@ -2585,7 +3794,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 5.709660352619517
+      "q_value": 8.613591087731155
     },
     {
       "state": [
@@ -2598,7 +3807,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 6.650554322905917
+      "q_value": 8.996879865254629
     },
     {
       "state": [
@@ -2611,7 +3820,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 6.877948832834322
+      "q_value": 9.136070048262585
     },
     {
       "state": [
@@ -2624,7 +3833,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.083679203963527
+      "q_value": 9.250711220879825
     },
     {
       "state": [
@@ -2637,7 +3846,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 6.35416219530946
+      "q_value": 9.241236245178609
     },
     {
       "state": [
@@ -2650,7 +3859,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 8.686347860433724
+      "q_value": 9.211954743453791
     },
     {
       "state": [
@@ -2663,7 +3872,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.294727045054959
+      "q_value": 8.889938483822545
     },
     {
       "state": [
@@ -2676,7 +3885,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.417328411312493
+      "q_value": 9.8065120231916
     },
     {
       "state": [
@@ -2689,7 +3898,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.612035147828335
+      "q_value": 10.023240745484967
     },
     {
       "state": [
@@ -2702,7 +3911,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.32021474270392
+      "q_value": 9.456446898230833
     },
     {
       "state": [
@@ -2715,7 +3924,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.271232231519496
+      "q_value": 9.58580521502399
     },
     {
       "state": [
@@ -2728,7 +3937,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.691531666823419
+      "q_value": 10.053915404546562
     },
     {
       "state": [
@@ -2741,7 +3950,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.42573560106388
+      "q_value": 9.653781251833237
     },
     {
       "state": [
@@ -2754,7 +3963,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.305235676456412
+      "q_value": 9.68711978588911
     },
     {
       "state": [
@@ -2767,7 +3976,98 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.239143527389663
+      "q_value": 9.320925513932167
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 2.9527524565183203
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 2.296338810570518
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 0.8607027664275009
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 5.804152494696084
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.8267444507726787
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 2.8592065585940487
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 2.334912288825585
     },
     {
       "state": [
@@ -2780,7 +4080,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.341262731018524
+      "q_value": 9.754575254396883
     },
     {
       "state": [
@@ -2793,7 +4093,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.47656173479649
+      "q_value": 9.623271506859549
     },
     {
       "state": [
@@ -2806,7 +4106,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.311056968806033
+      "q_value": 9.322486530491721
     },
     {
       "state": [
@@ -2819,7 +4119,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.276457161609818
+      "q_value": 9.58034997443938
     },
     {
       "state": [
@@ -2832,7 +4132,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.328057048767176
+      "q_value": 10.083389605574432
     },
     {
       "state": [
@@ -2845,7 +4145,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.374626712073255
+      "q_value": 9.589882728525513
     },
     {
       "state": [
@@ -2858,7 +4158,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.327656311730948
+      "q_value": 9.680565597298756
     },
     {
       "state": [
@@ -2871,7 +4171,59 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.257596177333015
+      "q_value": 9.369348779130553
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 1.635448492778833
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.8958362456557215
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.9022229765128046
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H2",
+      "q_value": 0.8709418140515117
     },
     {
       "state": [
@@ -2884,7 +4236,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.578776913096895
+      "q_value": 9.205389545344639
     },
     {
       "state": [
@@ -2897,7 +4249,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.597135107556708
+      "q_value": 9.369158555327521
     },
     {
       "state": [
@@ -2910,7 +4262,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 9.136015623388412
+      "q_value": 9.307340778188893
     },
     {
       "state": [
@@ -2923,7 +4275,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.126245558526382
+      "q_value": 9.21666661766606
     },
     {
       "state": [
@@ -2936,7 +4288,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.583288855752473
+      "q_value": 10.052437003482591
     },
     {
       "state": [
@@ -2949,7 +4301,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.264732564326756
+      "q_value": 9.44115699707409
     },
     {
       "state": [
@@ -2962,7 +4314,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.105722354078955
+      "q_value": 9.38871086336237
     },
     {
       "state": [
@@ -2975,7 +4327,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 8.98023038501511
+      "q_value": 9.303270073937474
     },
     {
       "state": [
@@ -2988,7 +4340,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 0.9592835173248603
+      "q_value": 2.3658645948462933
     },
     {
       "state": [
@@ -3001,7 +4353,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 1.8023284675031044
+      "q_value": 2.3551283041466995
     },
     {
       "state": [
@@ -3014,7 +4366,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 0.9072655593058765
+      "q_value": 3.5521116980922463
     },
     {
       "state": [
@@ -3027,7 +4379,33 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 0.9514627259227059
+      "q_value": 6.662011360406839
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 5.050982047626769
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 6.390535134127616
     },
     {
       "state": [
@@ -3040,7 +4418,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 3.2101530785686583
+      "q_value": 2.2988351960574613
     },
     {
       "state": [
@@ -3053,7 +4431,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 4.759644939511821
+      "q_value": 2.93953016856923
     },
     {
       "state": [
@@ -3066,7 +4444,20 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 4.227762471320824
+      "q_value": 2.4410052796299624
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "HIGH",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 1.6307054983127234
     },
     {
       "state": [
@@ -3079,7 +4470,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 1.7666861315325009
+      "q_value": 0.9013947497952715
     },
     {
       "state": [
@@ -3092,7 +4483,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 0.8646429656029216
+      "q_value": 4.620306378716548
     },
     {
       "state": [
@@ -3105,7 +4496,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 0.8952774212805917
+      "q_value": 3.7006954461084747
     },
     {
       "state": [
@@ -3118,7 +4509,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 0.8907906721845088
+      "q_value": 2.444149817621169
     },
     {
       "state": [
@@ -3131,7 +4522,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 1.7366289404710975
+      "q_value": 0.8415561898329577
     },
     {
       "state": [
@@ -3144,7 +4535,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 3.741028335433767
+      "q_value": 1.7585798895679416
     },
     {
       "state": [
@@ -3157,7 +4548,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.741062366104746
+      "q_value": 9.716618714818814
     },
     {
       "state": [
@@ -3170,7 +4561,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 9.591647875181721
+      "q_value": 9.652168018910405
     },
     {
       "state": [
@@ -3183,7 +4574,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 8.716953460043877
+      "q_value": 9.513782208124974
     },
     {
       "state": [
@@ -3196,7 +4587,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 9.068837889700884
+      "q_value": 9.11714551236978
     },
     {
       "state": [
@@ -3209,7 +4600,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.72913866326477
+      "q_value": 10.121224425656509
     },
     {
       "state": [
@@ -3222,7 +4613,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 9.063825811056464
+      "q_value": 9.22566964960196
     },
     {
       "state": [
@@ -3235,7 +4626,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 9.24958630196266
+      "q_value": 9.857638824296792
     },
     {
       "state": [
@@ -3248,7 +4639,85 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.076876014182794
+      "q_value": 9.256194948297965
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.8535985744213135
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H2",
+      "q_value": 0.801368378720699
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R0_H3",
+      "q_value": 0.818339966577036
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 2.2323937104132607
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.8169917853369042
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "NORMAL",
+        "COOL"
+      ],
+      "action": "R1_H3",
+      "q_value": 0.7937757581117746
     },
     {
       "state": [
@@ -3261,7 +4730,7 @@
         "COOL"
       ],
       "action": "R0_H0",
-      "q_value": 9.169723550593893
+      "q_value": 6.935365138894575
     },
     {
       "state": [
@@ -3274,7 +4743,7 @@
         "COOL"
       ],
       "action": "R0_H1",
-      "q_value": 6.631113813509078
+      "q_value": 6.499242181076337
     },
     {
       "state": [
@@ -3287,7 +4756,7 @@
         "COOL"
       ],
       "action": "R0_H2",
-      "q_value": 7.323567047566366
+      "q_value": 7.896381078482829
     },
     {
       "state": [
@@ -3300,7 +4769,7 @@
         "COOL"
       ],
       "action": "R0_H3",
-      "q_value": 7.025447966656332
+      "q_value": 8.117962454331606
     },
     {
       "state": [
@@ -3313,7 +4782,7 @@
         "COOL"
       ],
       "action": "R1_H0",
-      "q_value": 9.244164475123153
+      "q_value": 8.125254043636469
     },
     {
       "state": [
@@ -3326,7 +4795,7 @@
         "COOL"
       ],
       "action": "R1_H1",
-      "q_value": 6.326883857482926
+      "q_value": 6.966546233463126
     },
     {
       "state": [
@@ -3339,7 +4808,7 @@
         "COOL"
       ],
       "action": "R1_H2",
-      "q_value": 8.985922058662847
+      "q_value": 7.069180966281366
     },
     {
       "state": [
@@ -3352,7 +4821,7 @@
         "COOL"
       ],
       "action": "R1_H3",
-      "q_value": 9.075410306226177
+      "q_value": 7.506253661796206
     }
   ]
 }
