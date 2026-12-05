@@ -22,10 +22,12 @@ Q-Learning Update Rule:
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 import json
 import logging
 from pathlib import Path
 import random
+import shutil
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from src.placement.base import BasePlacementStrategy
@@ -57,6 +59,7 @@ class StateDiscretizerConfig:
     """
     vm_cpu_thresholds: Tuple[float, float] = (2.0, 4.0)
     vm_ram_thresholds: Tuple[float, float] = (4.0, 16.0)
+    vm_disk_thresholds: Tuple[float, float] = (1000.0, 10000.0)
     host_cpu_thresholds: Tuple[float, float] = (0.40, 0.70)
     host_ram_thresholds: Tuple[float, float] = (0.40, 0.70)
     host_disk_thresholds: Tuple[float, float] = (0.40, 0.70)
@@ -102,6 +105,40 @@ class QLearningPlacementAgent(BasePlacementStrategy):
     """Tabular Q-Learning agent for intelligent, thermal-aware VM placement."""
 
     REJECT_ACTION = "REJECT"
+    CHECKPOINT_VERSION = "2.0"
+    ACTION_SPACE_SPEC = "eligible_hosts_plus_reject"
+
+    @staticmethod
+    def state_schema_for_features(feature_set: str) -> Tuple[str, ...]:
+        """Returns the ordered field names defining the state tuple for a feature set."""
+        if feature_set == "cpu_ram":
+            return (
+                "vm_cpu",
+                "vm_ram",
+                "host_cpu",
+                "host_ram",
+                "host_temp",
+                "dc_thermal",
+            )
+        return (
+            "vm_cpu",
+            "vm_ram",
+            "vm_disk",
+            "host_cpu",
+            "host_ram",
+            "host_disk",
+            "host_temp",
+            "dc_thermal",
+        )
+
+    def get_state_schema(self, feature_set: Optional[str] = None) -> Tuple[str, ...]:
+        """Returns the ordered state feature schema for this agent."""
+        fs = feature_set if feature_set is not None else self.feature_set
+        return self.state_schema_for_features(fs)
+
+    def get_state_dim(self, feature_set: Optional[str] = None) -> int:
+        """Returns expected state tuple length for this agent."""
+        return len(self.get_state_schema(feature_set))
 
     def __init__(
         self,
@@ -152,6 +189,7 @@ class QLearningPlacementAgent(BasePlacementStrategy):
         *,
         vm_cpu: Optional[float] = None,
         vm_ram: Optional[float] = None,
+        vm_disk: Optional[float] = None,
         host_cpu: Optional[float] = None,
         host_ram: Optional[float] = None,
         host_disk: Optional[float] = None,
@@ -163,17 +201,11 @@ class QLearningPlacementAgent(BasePlacementStrategy):
 
         Accepts either entity objects (VM, Host, DataCenter) or explicit numeric values.
 
-        Features:
-        1. Incoming VM CPU requirement ('SMALL', 'MEDIUM', 'LARGE')
-        2. Incoming VM RAM requirement ('SMALL', 'MEDIUM', 'LARGE')
-        3. Candidate host CPU utilization ('LOW', 'MEDIUM', 'HIGH')
-        4. Candidate host RAM utilization ('LOW', 'MEDIUM', 'HIGH')
-        5. (Optional, if disk enabled) Candidate host disk utilization ('LOW', 'MEDIUM', 'HIGH')
-        6. Candidate host simulated temperature ('COOL', 'NORMAL', 'HOT')
-        7. Overall datacenter thermal condition ('COOL', 'NORMAL', 'WARM', 'CRITICAL')
+        Features for 'cpu_ram' (6-tuple):
+            (vm_cpu, vm_ram, host_cpu, host_ram, host_temp, dc_thermal)
 
-        Returns:
-            6-tuple of strings for 'cpu_ram', or 7-tuple when disk features are enabled.
+        Features for disk-enabled modes (8-tuple):
+            (vm_cpu, vm_ram, vm_disk, host_cpu, host_ram, host_disk, host_temp, dc_thermal)
         """
         cfg = self.state_config
         active_fs = feature_set if feature_set is not None else self.feature_set
@@ -279,7 +311,26 @@ class QLearningPlacementAgent(BasePlacementStrategy):
         if active_fs == "cpu_ram":
             return (bin_vm_cpu, bin_vm_ram, bin_host_cpu, bin_host_ram, bin_host_temp, bin_dc_thermal)
 
-        # 7. Extract Candidate Host Disk utilization for disk-aware features
+        # 7. Extract Incoming VM Disk demand for disk-aware features
+        if vm_disk is None:
+            if isinstance(vm, VM):
+                if active_fs == "cpu_ram_disk_read":
+                    vm_disk = float(getattr(vm, "disk_read_demand", 0.0))
+                elif active_fs == "cpu_ram_disk_write":
+                    vm_disk = float(getattr(vm, "disk_write_demand", 0.0))
+                else:
+                    vm_disk = float(getattr(vm, "disk_io_demand", 0.0))
+            else:
+                vm_disk = 0.0
+
+        if vm_disk <= cfg.vm_disk_thresholds[0]:
+            bin_vm_disk = "SMALL"
+        elif vm_disk <= cfg.vm_disk_thresholds[1]:
+            bin_vm_disk = "MEDIUM"
+        else:
+            bin_vm_disk = "LARGE"
+
+        # 8. Extract Candidate Host Disk utilization for disk-aware features
         if host_disk is None:
             if isinstance(host, Host):
                 if active_fs == "cpu_ram_disk_read":
@@ -301,7 +352,16 @@ class QLearningPlacementAgent(BasePlacementStrategy):
         else:
             bin_host_disk = "HIGH"
 
-        return (bin_vm_cpu, bin_vm_ram, bin_host_cpu, bin_host_ram, bin_host_disk, bin_host_temp, bin_dc_thermal)
+        return (
+            bin_vm_cpu,
+            bin_vm_ram,
+            bin_vm_disk,
+            bin_host_cpu,
+            bin_host_ram,
+            bin_host_disk,
+            bin_host_temp,
+            bin_dc_thermal,
+        )
 
     # -------------------------------------------------------------------------
     # 2. Eligible-Host Identification
@@ -600,15 +660,29 @@ class QLearningPlacementAgent(BasePlacementStrategy):
         self,
         file_path: Union[str, Path],
         metadata: Optional[Dict[str, Any]] = None,
-    ) -> None:
-        """Saves the trained Q-table, state configuration, and hyperparameters to a JSON file.
+        backup_existing: bool = True,
+    ) -> Optional[Path]:
+        """Saves the trained Q-table, state/action schema, and hyperparameters to JSON.
+
+        If ``file_path`` already exists and ``backup_existing`` is True, copies the
+        prior checkpoint to a timestamped backup file before writing the new one.
 
         Args:
             file_path: Output file path (e.g. 'models/qlearning/q_table.json').
             metadata: Optional additional training metadata or context dict.
+            backup_existing: Whether to create a timestamped backup before overwriting.
+
+        Returns:
+            Path to the backup file if one was created, otherwise None.
         """
         path = Path(file_path)
         path.parent.mkdir(parents=True, exist_ok=True)
+
+        backup_path: Optional[Path] = None
+        if backup_existing and path.exists():
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            backup_path = path.parent / f"{path.stem}_backup_{ts}{path.suffix}"
+            shutil.copy2(path, backup_path)
 
         # Serialize Q-table non-zero entries
         entries = []
@@ -624,6 +698,7 @@ class QLearningPlacementAgent(BasePlacementStrategy):
         state_cfg_dict = {
             "vm_cpu_thresholds": list(cfg.vm_cpu_thresholds),
             "vm_ram_thresholds": list(cfg.vm_ram_thresholds),
+            "vm_disk_thresholds": list(cfg.vm_disk_thresholds),
             "host_cpu_thresholds": list(cfg.host_cpu_thresholds),
             "host_ram_thresholds": list(cfg.host_ram_thresholds),
             "host_disk_thresholds": list(cfg.host_disk_thresholds),
@@ -641,10 +716,14 @@ class QLearningPlacementAgent(BasePlacementStrategy):
             "seed": self.seed,
         }
 
+        state_schema = list(self.get_state_schema())
         payload = {
-            "version": "1.0",
+            "version": self.CHECKPOINT_VERSION,
             "algorithm": "Q-Learning",
             "feature_set": self.feature_set,
+            "state_dim": len(state_schema),
+            "state_schema": state_schema,
+            "action_space": self.ACTION_SPACE_SPEC,
             "hyperparameters": hyperparameters,
             "state_config": state_cfg_dict,
             "training_metadata": metadata or {},
@@ -655,48 +734,56 @@ class QLearningPlacementAgent(BasePlacementStrategy):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
 
-    # @flows FileSystem -> QLearningPlacementAgent via JSON -- "Loads trained Q-table and validates schema"
-    # @handles model_weights on QLearningPlacementAgent -- "Deserializes discrete state-action Q-table safely"
-    # @validates #qtable-schema for QLearningPlacementAgent -- "Validates state configuration thresholds before deserialization"
-    def load(
-        self,
+        return backup_path
+
+    @classmethod
+    def _validate_checkpoint_payload(
+        cls,
+        payload: Any,
         file_path: Union[str, Path],
-        validate_config: bool = True,
-        restore_hyperparameters: bool = False,
+        expected_feature_set: str,
+        expected_state_config: StateDiscretizerConfig,
     ) -> None:
-        """Loads a saved Q-table from a JSON file into this agent.
+        """Validates checkpoint schema version, state/action representation, and thresholds."""
+        if not isinstance(payload, dict) or "entries" not in payload or not isinstance(payload["entries"], list):
+            raise ValueError(f"Invalid Q-table model file format in '{file_path}'. Missing 'entries' list.")
 
-        Args:
-            file_path: Path to the JSON model file.
-            validate_config: If True, checks that the saved state discretization
-                thresholds match this agent's state_config, raising ValueError on mismatch.
-            restore_hyperparameters: If True, also updates learning_rate, discount_factor,
-                epsilon, min_epsilon, epsilon_decay, and seed from the file.
-
-        Raises:
-            FileNotFoundError: If the specified model file does not exist.
-            ValueError: If the file format is invalid or state configurations are incompatible.
-        """
-        path = Path(file_path)
-        if not path.exists():
-            raise FileNotFoundError(f"Q-table model file not found: '{file_path}'")
-
-        with open(path, "r", encoding="utf-8") as f:
-            payload = json.load(f)
-
-        if not isinstance(payload, dict) or "entries" not in payload:
-            raise ValueError(f"Invalid Q-table model file format in '{file_path}'. Missing 'entries'.")
-
-        saved_features = payload.get("feature_set", "cpu_ram")
-        if validate_config and saved_features != self.feature_set:
+        saved_version = str(payload.get("version", ""))
+        if saved_version != cls.CHECKPOINT_VERSION:
             raise ValueError(
-                f"Incompatible feature set in '{file_path}': "
-                f"saved='{saved_features}', agent='{self.feature_set}'"
+                f"Incompatible checkpoint schema version in '{file_path}': "
+                f"saved='{saved_version or 'missing'}', expected='{cls.CHECKPOINT_VERSION}'"
             )
 
-        if validate_config and "state_config" in payload:
+        saved_features = payload.get("feature_set", "cpu_ram")
+        if saved_features != expected_feature_set:
+            raise ValueError(
+                f"Incompatible feature set in '{file_path}': "
+                f"saved='{saved_features}', agent='{expected_feature_set}'"
+            )
+
+        expected_schema = cls.state_schema_for_features(expected_feature_set)
+        expected_dim = len(expected_schema)
+
+        if "state_dim" in payload and int(payload["state_dim"]) != expected_dim:
+            raise ValueError(
+                f"Incompatible state dimension in '{file_path}': "
+                f"saved={payload['state_dim']}, expected={expected_dim}"
+            )
+        if "state_schema" in payload and tuple(payload["state_schema"]) != expected_schema:
+            raise ValueError(
+                f"Incompatible state schema in '{file_path}': "
+                f"saved={payload['state_schema']}, expected={list(expected_schema)}"
+            )
+        if "action_space" in payload and payload["action_space"] != cls.ACTION_SPACE_SPEC:
+            raise ValueError(
+                f"Incompatible action space in '{file_path}': "
+                f"saved='{payload['action_space']}', expected='{cls.ACTION_SPACE_SPEC}'"
+            )
+
+        if "state_config" in payload:
             saved_sc = payload["state_config"]
-            cfg = self.state_config
+            cfg = expected_state_config
             mismatches = []
             if tuple(saved_sc.get("vm_cpu_thresholds", [])) != tuple(cfg.vm_cpu_thresholds):
                 mismatches.append(
@@ -706,6 +793,15 @@ class QLearningPlacementAgent(BasePlacementStrategy):
                 mismatches.append(
                     f"vm_ram_thresholds (saved: {saved_sc.get('vm_ram_thresholds')}, current: {cfg.vm_ram_thresholds})"
                 )
+            if expected_feature_set != "cpu_ram":
+                if tuple(saved_sc.get("vm_disk_thresholds", [])) != tuple(cfg.vm_disk_thresholds):
+                    mismatches.append(
+                        f"vm_disk_thresholds (saved: {saved_sc.get('vm_disk_thresholds')}, current: {cfg.vm_disk_thresholds})"
+                    )
+                if tuple(saved_sc.get("host_disk_thresholds", [])) != tuple(cfg.host_disk_thresholds):
+                    mismatches.append(
+                        f"host_disk_thresholds (saved: {saved_sc.get('host_disk_thresholds')}, current: {cfg.host_disk_thresholds})"
+                    )
             if tuple(saved_sc.get("host_cpu_thresholds", [])) != tuple(cfg.host_cpu_thresholds):
                 mismatches.append(
                     f"host_cpu_thresholds (saved: {saved_sc.get('host_cpu_thresholds')}, current: {cfg.host_cpu_thresholds})"
@@ -714,11 +810,6 @@ class QLearningPlacementAgent(BasePlacementStrategy):
                 mismatches.append(
                     f"host_ram_thresholds (saved: {saved_sc.get('host_ram_thresholds')}, current: {cfg.host_ram_thresholds})"
                 )
-            if self.feature_set != "cpu_ram" and "host_disk_thresholds" in saved_sc:
-                if tuple(saved_sc.get("host_disk_thresholds", [])) != tuple(cfg.host_disk_thresholds):
-                    mismatches.append(
-                        f"host_disk_thresholds (saved: {saved_sc.get('host_disk_thresholds')}, current: {cfg.host_disk_thresholds})"
-                    )
             if tuple(saved_sc.get("host_temp_thresholds", [])) != tuple(cfg.host_temp_thresholds):
                 mismatches.append(
                     f"host_temp_thresholds (saved: {saved_sc.get('host_temp_thresholds')}, current: {cfg.host_temp_thresholds})"
@@ -732,6 +823,55 @@ class QLearningPlacementAgent(BasePlacementStrategy):
                 raise ValueError(
                     f"Incompatible state configuration in '{file_path}':\n  " + "\n  ".join(mismatches)
                 )
+
+        for idx, entry in enumerate(payload["entries"]):
+            if not isinstance(entry, dict) or "state" not in entry or "action" not in entry or "q_value" not in entry:
+                raise ValueError(f"Malformed Q-table entry at index {idx} in '{file_path}'.")
+            if not isinstance(entry["state"], (list, tuple)) or len(entry["state"]) != expected_dim:
+                raise ValueError(
+                    f"Incompatible Q-table entry state length at index {idx} in '{file_path}': "
+                    f"got {len(entry['state']) if isinstance(entry['state'], (list, tuple)) else 'invalid'}, expected {expected_dim}."
+                )
+
+    # @flows FileSystem -> QLearningPlacementAgent via JSON -- "Loads trained Q-table and validates schema"
+    # @handles model_weights on QLearningPlacementAgent -- "Deserializes discrete state-action Q-table safely"
+    # @validates #qtable-schema for QLearningPlacementAgent -- "Validates state configuration thresholds before deserialization"
+    def load(
+        self,
+        file_path: Union[str, Path],
+        validate_config: bool = True,
+        restore_hyperparameters: bool = False,
+    ) -> None:
+        """Loads a saved Q-table from a JSON checkpoint into this agent.
+
+        Args:
+            file_path: Path to the JSON model file.
+            validate_config: If True, validates schema version, state/action metadata,
+                discretization thresholds, and entry dimensions before loading.
+            restore_hyperparameters: If True, restores learning_rate, discount_factor,
+                epsilon, min_epsilon, epsilon_decay, and seed from the checkpoint.
+
+        Raises:
+            FileNotFoundError: If the specified model file does not exist.
+            ValueError: If the file format is invalid or checkpoint metadata is incompatible.
+        """
+        path = Path(file_path)
+        if not path.exists():
+            raise FileNotFoundError(f"Q-table model file not found: '{file_path}'")
+
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+
+        if not isinstance(payload, dict) or "entries" not in payload or not isinstance(payload["entries"], list):
+            raise ValueError(f"Invalid Q-table model file format in '{file_path}'. Missing 'entries'.")
+
+        if validate_config:
+            self._validate_checkpoint_payload(
+                payload=payload,
+                file_path=file_path,
+                expected_feature_set=self.feature_set,
+                expected_state_config=self.state_config,
+            )
 
         if restore_hyperparameters and "hyperparameters" in payload:
             hp = payload["hyperparameters"]
@@ -759,15 +899,15 @@ class QLearningPlacementAgent(BasePlacementStrategy):
         validate_config: bool = True,
         feature_set: Optional[str] = None,
     ) -> "QLearningPlacementAgent":
-        """Instantiates a new QLearningPlacementAgent directly from a saved JSON model file.
+        """Instantiates a new QLearningPlacementAgent directly from a saved JSON checkpoint.
 
         Args:
             file_path: Path to the JSON model file.
-            validate_config: Kept for API symmetry.
+            validate_config: If True, enforces checkpoint schema and state compatibility.
             feature_set: Optional expected feature set for compatibility check.
 
         Returns:
-            Configured QLearningPlacementAgent instance with loaded Q-table.
+            Configured QLearningPlacementAgent instance with loaded Q-table and hyperparameters.
         """
         path = Path(file_path)
         if not path.exists():
@@ -776,24 +916,31 @@ class QLearningPlacementAgent(BasePlacementStrategy):
         with open(path, "r", encoding="utf-8") as f:
             payload = json.load(f)
 
-        saved_features = payload.get("feature_set", "cpu_ram")
-        if feature_set is not None and validate_config and feature_set != saved_features:
-            raise ValueError(
-                f"Incompatible feature set: expected '{feature_set}', model has '{saved_features}'"
-            )
+        if not isinstance(payload, dict) or "entries" not in payload:
+            raise ValueError(f"Invalid Q-table model file format in '{file_path}'. Missing 'entries'.")
 
-        state_cfg = StateDiscretizerConfig()
-        if "state_config" in payload:
-            sc = payload["state_config"]
-            state_cfg = StateDiscretizerConfig(
-                vm_cpu_thresholds=tuple(sc.get("vm_cpu_thresholds", (2.0, 4.0))),
-                vm_ram_thresholds=tuple(sc.get("vm_ram_thresholds", (4.0, 16.0))),
-                host_cpu_thresholds=tuple(sc.get("host_cpu_thresholds", (0.40, 0.70))),
-                host_ram_thresholds=tuple(sc.get("host_ram_thresholds", (0.40, 0.70))),
-                host_disk_thresholds=tuple(sc.get("host_disk_thresholds", (0.40, 0.70))),
-                host_temp_thresholds=tuple(sc.get("host_temp_thresholds", (55.0, 65.0, 75.0))),
-                hotspot_threshold_c=float(sc.get("hotspot_threshold_c", 75.0)),
-                warm_threshold_c=float(sc.get("warm_threshold_c", 65.0)),
+        saved_features = payload.get("feature_set", "cpu_ram")
+        expected_fs = feature_set if feature_set is not None else saved_features
+
+        sc = payload.get("state_config", {})
+        state_cfg = StateDiscretizerConfig(
+            vm_cpu_thresholds=tuple(sc.get("vm_cpu_thresholds", (2.0, 4.0))),
+            vm_ram_thresholds=tuple(sc.get("vm_ram_thresholds", (4.0, 16.0))),
+            vm_disk_thresholds=tuple(sc.get("vm_disk_thresholds", (1000.0, 10000.0))),
+            host_cpu_thresholds=tuple(sc.get("host_cpu_thresholds", (0.40, 0.70))),
+            host_ram_thresholds=tuple(sc.get("host_ram_thresholds", (0.40, 0.70))),
+            host_disk_thresholds=tuple(sc.get("host_disk_thresholds", (0.40, 0.70))),
+            host_temp_thresholds=tuple(sc.get("host_temp_thresholds", (55.0, 65.0, 75.0))),
+            hotspot_threshold_c=float(sc.get("hotspot_threshold_c", 75.0)),
+            warm_threshold_c=float(sc.get("warm_threshold_c", 65.0)),
+        )
+
+        if validate_config:
+            cls._validate_checkpoint_payload(
+                payload=payload,
+                file_path=file_path,
+                expected_feature_set=expected_fs,
+                expected_state_config=state_cfg,
             )
 
         hp = payload.get("hyperparameters", {})

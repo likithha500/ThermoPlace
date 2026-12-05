@@ -66,6 +66,11 @@ class _PendingTransition:
     reward: float = 0.0  # post-thermal immediate reward
     next_state: Optional[Any] = None  # per-action next states if known intra-step
     next_eligible_actions: Optional[List[Any]] = None
+    host_temp_before: float = 25.0
+    host_temps_before: List[float] = field(default_factory=list)
+    host_index: int = -1
+    was_host_idle: bool = False
+    host_actual_cpu_before: float = 0.0
 
 
 @dataclass
@@ -263,6 +268,11 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
         if pre_state is None:
             pre_state = self.agent.discretize_state(vm, selected_host, datacenter)
 
+        host_index = next(
+            (idx for idx, h in enumerate(datacenter.hosts) if h.host_id == selected_host.host_id),
+            -1,
+        )
+
         self._pending.append(_PendingTransition(
             vm=vm,
             host=selected_host,
@@ -271,6 +281,11 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
             action=selected_host.host_id,
             imbalance_before=imbalance_before,
             hotspots_before=hotspots_before,
+            host_temp_before=float(selected_host.simulated_temperature_c),
+            host_temps_before=list(host_temps_before),
+            host_index=host_index,
+            was_host_idle=(len(selected_host.allocated_vms) == 0),
+            host_actual_cpu_before=float(selected_host.actual_used_cpu),
         ))
 
         return selected_host
@@ -325,30 +340,78 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
         if not self._pending:
             return
 
-        # Snapshot post-thermal temperatures for imbalance calculation
-        host_temps_after = [h.simulated_temperature_c for h in datacenter.hosts]
-        imbalance_after = float(np.std(host_temps_after)) if len(host_temps_after) > 1 else 0.0
-        hotspots_after = sum(
-            1 for t in host_temps_after
-            if t >= self.reward_calculator.config.hotspot_threshold_c
-        )
+        # Snapshot post-thermal state per placed host for isolated attribution
+        hotspot_thresh = self.reward_calculator.config.hotspot_threshold_c
+        include_disk = (self.feature_set != "cpu_ram")
+
+        # Precompute per-host totals when multiple VMs in the same step land on one host
+        same_host_groups: Dict[str, List[_PendingTransition]] = {}
+        for trans in self._pending:
+            if trans.placed and trans.host is not None:
+                same_host_groups.setdefault(trans.host.host_id, []).append(trans)
 
         for trans in self._pending:
             if trans.placed and trans.host is not None:
-                # Compute reward from post-thermal observations
-                host_temp_after = trans.host.simulated_temperature_c
-                host_util = trans.host.cpu_utilization
+                host = trans.host
+                host_temp_after = float(host.simulated_temperature_c)
+                host_util = float(host.cpu_utilization)
+                host_ram_util = float(host.ram_utilization)
                 if self.feature_set == "cpu_ram_disk_read":
-                    host_disk_util = trans.host.disk_read_utilization
+                    host_disk_util = float(host.disk_read_utilization)
                 elif self.feature_set == "cpu_ram_disk_write":
-                    host_disk_util = trans.host.disk_write_utilization
+                    host_disk_util = float(host.disk_write_utilization)
                 else:
-                    host_disk_util = trans.host.disk_io_utilization
-                is_new_hotspot = (hotspots_after > trans.hotspots_before)
-                is_existing_hotspot = (
-                    host_temp_after >= self.reward_calculator.config.hotspot_threshold_c
-                    and not is_new_hotspot
-                )
+                    host_disk_util = float(host.disk_io_utilization)
+
+                # Isolate this placement's host hotspot transition (avoid blaming unrelated hosts)
+                is_new_hotspot = (trans.host_temp_before < hotspot_thresh) and (host_temp_after >= hotspot_thresh)
+                is_existing_hotspot = (trans.host_temp_before >= hotspot_thresh) and (host_temp_after >= hotspot_thresh)
+
+                # Isolate this placement's thermal imbalance impact using counterfactual DC temps
+                if trans.host_temps_before and 0 <= trans.host_index < len(trans.host_temps_before):
+                    counterfactual_temps = list(trans.host_temps_before)
+                    counterfactual_temps[trans.host_index] = host_temp_after
+                    isolated_imb_after = (
+                        float(np.std(counterfactual_temps)) if len(counterfactual_temps) > 1 else 0.0
+                    )
+                else:
+                    host_temps_after = [h.simulated_temperature_c for h in datacenter.hosts]
+                    isolated_imb_after = (
+                        float(np.std(host_temps_after)) if len(host_temps_after) > 1 else 0.0
+                    )
+
+                # Proportional attribution if multiple VMs in this step landed on the exact same host
+                group = same_host_groups.get(host.host_id, [trans])
+                if len(group) > 1:
+                    total_group_cpu = sum(max(0.0, float(p.vm.current_actual_cpu)) for p in group)
+                    if total_group_cpu > 0.0:
+                        share = max(0.0, float(trans.vm.current_actual_cpu)) / total_group_cpu
+                    else:
+                        share = 1.0 / len(group)
+                    attributed_temp_before = host_temp_after - share * (host_temp_after - trans.host_temp_before)
+                    attributed_imb_after = trans.imbalance_before + share * (
+                        isolated_imb_after - trans.imbalance_before
+                    )
+                    is_first_on_host = (group[0] is trans)
+                    attributed_was_idle = bool(trans.was_host_idle and is_first_on_host)
+                else:
+                    share = 1.0
+                    attributed_temp_before = trans.host_temp_before
+                    attributed_imb_after = isolated_imb_after
+                    attributed_was_idle = trans.was_host_idle
+
+                # Compute placement power impact consistently with ThermalModel
+                if thermal_model is not None and hasattr(thermal_model, "estimate_host_power_w"):
+                    power_after_w = float(thermal_model.estimate_host_power_w(host))
+                else:
+                    power_after_w = float(
+                        host.idle_power_w
+                        + (host.max_power_w - host.idle_power_w) * host.actual_cpu_utilization
+                    )
+                u_before = min(1.0, max(0.0, trans.host_actual_cpu_before / max(1, host.total_cpu)))
+                power_before_w = float(host.idle_power_w + (host.max_power_w - host.idle_power_w) * u_before)
+                if len(group) > 1 and not attributed_was_idle:
+                    power_after_w = power_before_w + share * max(0.0, power_after_w - power_before_w)
 
                 breakdown = self.reward_calculator.compute_reward(
                     placement_success=True,
@@ -357,8 +420,15 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
                     is_new_hotspot=is_new_hotspot,
                     is_existing_hotspot=is_existing_hotspot,
                     imbalance_before=trans.imbalance_before,
-                    imbalance_after=imbalance_after,
+                    imbalance_after=attributed_imb_after,
                     host_disk_util=host_disk_util,
+                    host_ram_util=host_ram_util,
+                    include_disk_in_balance=include_disk,
+                    host_temp_before_c=attributed_temp_before,
+                    host_power_w=power_after_w,
+                    host_power_before_w=power_before_w,
+                    host_max_power_w=float(host.max_power_w),
+                    was_host_idle=attributed_was_idle,
                 )
                 reward = breakdown.total_reward
                 self.stats.total_placements += 1

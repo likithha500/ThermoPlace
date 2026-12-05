@@ -91,7 +91,9 @@ class TrainingConfig:
     save_model: bool = True
     features: str = "cpu_ram"
     disk_io_per_host: float = 100000.0
-    w_disk_penalty: float = 0.0
+    w_disk_penalty: Optional[float] = None
+    resume_checkpoint: Optional[str] = None
+    backup_checkpoints: bool = True
 
 
 @dataclass
@@ -152,10 +154,16 @@ class QLearningTrainer:
             schedule: Optional pre-constructed workload schedule (used mainly in tests).
         """
         self.config = config or TrainingConfig()
-        self.reward_config = reward_config or RewardConfig(
-            ambient_temp_c=self.config.ambient_temp,
-            hotspot_threshold_c=self.config.hotspot_threshold,
-        )
+        if reward_config is not None:
+            self.reward_config = reward_config
+        else:
+            reward_kwargs: Dict[str, Any] = {
+                "ambient_temp_c": self.config.ambient_temp,
+                "hotspot_threshold_c": self.config.hotspot_threshold,
+            }
+            if self.config.w_disk_penalty is not None:
+                reward_kwargs["w_disk_penalty"] = self.config.w_disk_penalty
+            self.reward_config = RewardConfig(**reward_kwargs)
         self.workload_generator = workload_generator
         self._prebuilt_schedule = schedule
         self.history: List[EpisodeRecord] = []
@@ -195,17 +203,24 @@ class QLearningTrainer:
         )
         self.thermal_model = ThermalModel(config=thermal_cfg)
 
-        # 3. Agent (preserve if provided, else construct with config hyperparameters)
+        # 3. Agent (preserve if provided, resume from checkpoint if specified, else construct fresh)
         if self.agent is None:
-            self.agent = QLearningPlacementAgent(
-                learning_rate=cfg.learning_rate,
-                discount_factor=cfg.discount_factor,
-                epsilon=cfg.initial_epsilon,
-                min_epsilon=cfg.min_epsilon,
-                epsilon_decay=cfg.epsilon_decay,
-                seed=cfg.seed,
-                feature_set=cfg.features,
-            )
+            if cfg.resume_checkpoint:
+                self.agent = QLearningPlacementAgent.load_from_file(
+                    cfg.resume_checkpoint,
+                    validate_config=True,
+                    feature_set=cfg.features,
+                )
+            else:
+                self.agent = QLearningPlacementAgent(
+                    learning_rate=cfg.learning_rate,
+                    discount_factor=cfg.discount_factor,
+                    epsilon=cfg.initial_epsilon,
+                    min_epsilon=cfg.min_epsilon,
+                    epsilon_decay=cfg.epsilon_decay,
+                    seed=cfg.seed,
+                    feature_set=cfg.features,
+                )
         else:
             if hasattr(self.agent, "feature_set") and not self.agent.feature_set:
                 self.agent.feature_set = cfg.features
@@ -546,7 +561,11 @@ class QLearningTrainer:
             "total_rejections": self.strategy.stats.total_rejections,
         }
 
-        self.agent.save(target_path, metadata=metadata)
+        self.agent.save(
+            target_path,
+            metadata=metadata,
+            backup_existing=self.config.backup_checkpoints,
+        )
         return target_path
 
     # -------------------------------------------------------------------------

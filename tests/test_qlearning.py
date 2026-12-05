@@ -441,10 +441,15 @@ class TestSequentialQLearning(unittest.TestCase):
         return RewardConfig(
             w_success=w_success,
             w_util=0.0,
+            w_resource_balance=0.0,
+            w_overload=0.0,
+            w_energy=0.0,
             w_temp=0.0,
+            w_temp_delta=0.0,
             w_new_hotspot=0.0,
             w_hotspot_active=0.0,
             w_imbalance=0.0,
+            w_disk_penalty=0.0,
             w_reject=w_reject,
         )
 

@@ -301,24 +301,26 @@ class TestPhase5QLearning(unittest.TestCase):
         )
 
     def test_extended_state_representation_with_disk(self):
-        # In cpu_ram_disk mode, state is a 7-tuple containing host disk bin
+        # In cpu_ram_disk mode, state is an 8-tuple containing VM disk demand + host disk bin
         state = self.agent.discretize_state(
             vm_cpu=2.0,
             vm_ram=4.0,
+            vm_disk=5000.0,  # Medium disk demand
             host_cpu=0.20,
             host_ram=0.30,
             host_disk=0.85,  # High disk
             host_temp=40.0,
             dc_thermal="COOL",
         )
-        self.assertEqual(len(state), 7)
+        self.assertEqual(len(state), 8)
         self.assertEqual(state[0], "SMALL")   # VM CPU
         self.assertEqual(state[1], "SMALL")   # VM RAM
-        self.assertEqual(state[2], "LOW")     # Host CPU
-        self.assertEqual(state[3], "LOW")     # Host RAM
-        self.assertEqual(state[4], "HIGH")    # Host Disk (>= 0.70)
-        self.assertEqual(state[5], "COOL")    # Host Temp
-        self.assertEqual(state[6], "COOL")    # DC Thermal
+        self.assertEqual(state[2], "MEDIUM")  # VM Disk
+        self.assertEqual(state[3], "LOW")     # Host CPU
+        self.assertEqual(state[4], "LOW")     # Host RAM
+        self.assertEqual(state[5], "HIGH")    # Host Disk (>= 0.70)
+        self.assertEqual(state[6], "COOL")    # Host Temp
+        self.assertEqual(state[7], "COOL")    # DC Thermal
 
     def test_cpu_ram_baseline_state_remains_6_tuple(self):
         agent_baseline = QLearningPlacementAgent(feature_set="cpu_ram")
@@ -362,13 +364,14 @@ class TestPhase5QLearning(unittest.TestCase):
     def test_q_table_persistence_and_incompatible_feature_rejection(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             model_path = Path(tmpdir) / "test_disk_qtable.json"
-            self.agent.set_q_value(("SMALL", "SMALL", "LOW", "LOW", "LOW", "COOL", "COOL"), "R0_H0", 12.34)
+            state_key = ("SMALL", "SMALL", "SMALL", "LOW", "LOW", "LOW", "COOL", "COOL")
+            self.agent.set_q_value(state_key, "R0_H0", 12.34)
             self.agent.save(model_path)
 
             # Compatible agent loads successfully
             agent_comp = QLearningPlacementAgent(feature_set="cpu_ram_disk")
             agent_comp.load(model_path, validate_config=True)
-            self.assertAlmostEqual(agent_comp.get_q_value(("SMALL", "SMALL", "LOW", "LOW", "LOW", "COOL", "COOL"), "R0_H0"), 12.34)
+            self.assertAlmostEqual(agent_comp.get_q_value(state_key, "R0_H0"), 12.34)
 
             # Incompatible agent (cpu_ram) rejects disk Q-table
             agent_incomp = QLearningPlacementAgent(feature_set="cpu_ram")
@@ -441,7 +444,7 @@ class TestPhase5Integration(unittest.TestCase):
     def test_evaluation_mode_freezes_q_table_and_reproducible(self):
         agent = QLearningPlacementAgent(seed=42, feature_set="cpu_ram_disk")
         # Set some Q-values
-        state_key = ("SMALL", "SMALL", "LOW", "LOW", "LOW", "COOL", "COOL")
+        state_key = ("SMALL", "SMALL", "SMALL", "LOW", "LOW", "LOW", "COOL", "COOL")
         agent.set_q_value(state_key, "R0_H0", 5.0)
 
         strat_eval = QLearningSimulatorStrategy(agent=agent, training=False)
