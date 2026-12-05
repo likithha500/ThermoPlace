@@ -17,6 +17,7 @@ from src.workload import VM, WorkloadGenerator
 from src.thermal import ThermalModel, ThermalConfig
 from src.placement.base import BasePlacementStrategy
 from src.metrics import MetricsCollector
+from src.diagnostics import analyze_vm_rejection
 
 
 class Simulator:
@@ -79,6 +80,7 @@ class Simulator:
         # 3. Place arriving VMs
         placed_count = 0
         rejected_count = 0
+        disk_rejected_count = 0
 
         for vm in arriving_vms:
             selected_host = strategy.select_host(vm, self.datacenter)
@@ -90,6 +92,16 @@ class Simulator:
                 placed = False
                 selected_host = None
                 rejected_count += 1
+                diag = analyze_vm_rejection(
+                    vm=vm,
+                    datacenter=self.datacenter,
+                    time_step=time_step,
+                    algorithm=strategy.name,
+                    feature_set=active_fs,
+                )
+                metrics.record_rejection_diagnostic(diag)
+                if diag.disk_involved:
+                    disk_rejected_count += 1
 
             # Notify strategy of the outcome (pre-thermal)
             strategy.on_placement_outcome(
@@ -117,6 +129,7 @@ class Simulator:
             vms_arrived_this_step=len(arriving_vms),
             vms_placed_this_step=placed_count,
             vms_rejected_this_step=rejected_count,
+            disk_rejected_this_step=disk_rejected_count,
         )
 
         self.current_step += 1

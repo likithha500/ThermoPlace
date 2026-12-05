@@ -233,11 +233,50 @@ def print_summary(summary: dict, strategy_name: str) -> None:
     print(f"  Simulation Results — {strategy_name}")
     print("=" * 80)
     for key, value in summary.items():
+        if key == "rejection_category_counts":
+            continue
         label = key.replace("_", " ").title()
         if isinstance(value, float):
             print(f"    {label:<40}: {value:.4f}")
         else:
             print(f"    {label:<40}: {value}")
+    print("-" * 80)
+
+
+def print_rejection_analysis(summary: dict) -> None:
+    """Prints the Resource Rejection and Fragmentation Analysis section."""
+    total_rej = summary.get("total_rejected_vms", 0)
+    print("\n" + "=" * 80)
+    print("  Resource Rejection and Fragmentation Analysis")
+    print("=" * 80)
+    print(f"    Total Rejected VMs                      : {total_rej}")
+
+    def _pct(count: int) -> float:
+        return (count / total_rej) * 100.0 if total_rej > 0 else 0.0
+
+    cat_counts = summary.get("rejection_category_counts", {})
+    print("\n  Mutually Exclusive Rejection Categories:")
+    for cat, count in cat_counts.items():
+        print(f"    {cat:<48}: {count:>5} ({_pct(count):6.2f}%)")
+
+    print("\n  Overlapping Resource Involvement:")
+    for label, key in [
+        ("CPU-involved rejections", "cpu_involved_rejections"),
+        ("RAM-involved rejections", "ram_involved_rejections"),
+        ("Disk-involved rejections", "disk_involved_rejections"),
+    ]:
+        val = summary.get(key, 0)
+        print(f"    {label:<48}: {val:>5} ({_pct(val):6.2f}%)")
+
+    print("\n  Fragmentation vs. Capacity Exhaustion:")
+    for label, key in [
+        ("Fragmentation-related rejections", "fragmentation_rejections"),
+        ("Aggregate capacity exhaustion rejections", "aggregate_exhaustion_rejections"),
+        ("Oversized VM rejections", "oversized_vm_rejections"),
+        ("Unexpected placement failures", "unexpected_placement_failures"),
+    ]:
+        val = summary.get(key, 0)
+        print(f"    {label:<48}: {val:>5} ({_pct(val):6.2f}%)")
     print("-" * 80)
 
 
@@ -427,6 +466,27 @@ def main(args=None):
 
     summary = metrics.summary()
     print_summary(summary, strategy.name)
+    print_rejection_analysis(summary)
+
+    # Export per-rejection diagnostics CSV and generate diagnostic plots
+    from src.diagnostics import (
+        export_rejection_diagnostics_csv,
+        generate_rejection_diagnostic_plots,
+    )
+    alg_slug = parsed_args.strategy
+    diag_dir = Path("results/diagnostics")
+    csv_path = export_rejection_diagnostics_csv(
+        metrics.rejection_diagnostics,
+        diag_dir / f"{alg_slug}_rejection_diagnostics.csv",
+    )
+    plot_paths = generate_rejection_diagnostic_plots(
+        summary=summary,
+        snapshots=metrics.snapshots,
+        output_dir=diag_dir / "plots",
+        algorithm_slug=alg_slug,
+    )
+    print(f"\n[*] Exported rejection diagnostics CSV : {csv_path}")
+    print(f"[*] Generated {len(plot_paths)} diagnostic plots in : {diag_dir / 'plots'}")
 
     # Q-Learning specific stats
     if parsed_args.strategy == "q_learning":

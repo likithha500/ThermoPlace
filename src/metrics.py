@@ -15,6 +15,19 @@ import numpy as np
 import pandas as pd
 from src.datacenter import DataCenter
 from src.thermal import ThermalModel
+from src.diagnostics import (
+    ALL_REJECTION_CATEGORIES,
+    CAT_COMBINED,
+    CAT_CPU_DISK,
+    CAT_CPU_ONLY,
+    CAT_CPU_RAM,
+    CAT_CPU_RAM_DISK,
+    CAT_DISK_ONLY,
+    CAT_RAM_DISK,
+    CAT_RAM_ONLY,
+    CAT_UNEXPECTED_FAILURE,
+    RejectionDiagnostic,
+)
 
 
 @dataclass
@@ -57,6 +70,52 @@ class MetricsCollector:
         self.total_placed_vms: int = 0
         self.total_rejected_vms: int = 0
         self.total_disk_rejected_vms: int = 0
+        self.rejection_diagnostics: List[RejectionDiagnostic] = []
+        self.rejection_category_counts: Dict[str, int] = {
+            cat: 0 for cat in ALL_REJECTION_CATEGORIES
+        }
+        self.cpu_only_rejections: int = 0
+        self.ram_only_rejections: int = 0
+        self.disk_only_rejections: int = 0
+        self.combined_resource_rejections: int = 0
+        self.cpu_involved_rejections: int = 0
+        self.ram_involved_rejections: int = 0
+        self.disk_involved_rejections: int = 0
+        self.fragmentation_rejections: int = 0
+        self.aggregate_exhaustion_rejections: int = 0
+        self.oversized_vm_rejections: int = 0
+        self.unexpected_placement_failures: int = 0
+
+    def record_rejection_diagnostic(self, diag: RejectionDiagnostic) -> None:
+        """Records a per-rejection diagnostic and updates aggregate counters."""
+        self.rejection_diagnostics.append(diag)
+        cat = diag.rejection_category
+        self.rejection_category_counts[cat] = self.rejection_category_counts.get(cat, 0) + 1
+
+        if cat == CAT_CPU_ONLY:
+            self.cpu_only_rejections += 1
+        elif cat == CAT_RAM_ONLY:
+            self.ram_only_rejections += 1
+        elif cat == CAT_DISK_ONLY:
+            self.disk_only_rejections += 1
+        elif cat in (CAT_CPU_RAM, CAT_CPU_DISK, CAT_RAM_DISK, CAT_CPU_RAM_DISK, CAT_COMBINED):
+            self.combined_resource_rejections += 1
+        elif cat == CAT_UNEXPECTED_FAILURE:
+            self.unexpected_placement_failures += 1
+
+        if diag.cpu_involved:
+            self.cpu_involved_rejections += 1
+        if diag.ram_involved:
+            self.ram_involved_rejections += 1
+        if diag.disk_involved:
+            self.disk_involved_rejections += 1
+
+        if diag.is_fragmentation:
+            self.fragmentation_rejections += 1
+        if diag.is_aggregate_exhaustion:
+            self.aggregate_exhaustion_rejections += 1
+        if diag.is_oversized_vm:
+            self.oversized_vm_rejections += 1
 
     def record_step(
         self,
@@ -210,6 +269,23 @@ class MetricsCollector:
             "peak_disk_write_throughput_kbps": float(df["max_disk_write_kbps"].max()),
             "disk_capacity_violations": int(df["disk_capacity_violations"].sum()),
             "disk_rejected_vms": int(self.total_disk_rejected_vms),
+            "cpu_only_rejections": self.cpu_only_rejections,
+            "ram_only_rejections": self.ram_only_rejections,
+            "disk_only_rejections": self.disk_only_rejections,
+            "combined_resource_rejections": self.combined_resource_rejections,
+            "cpu_involved_rejections": self.cpu_involved_rejections,
+            "ram_involved_rejections": self.ram_involved_rejections,
+            "disk_involved_rejections": self.disk_involved_rejections,
+            "fragmentation_rejections": self.fragmentation_rejections,
+            "aggregate_exhaustion_rejections": self.aggregate_exhaustion_rejections,
+            "oversized_vm_rejections": self.oversized_vm_rejections,
+            "unexpected_placement_failures": self.unexpected_placement_failures,
+            "fragmentation_rejection_percentage": (
+                (self.fragmentation_rejections / self.total_rejected_vms) * 100.0
+                if self.total_rejected_vms > 0
+                else 0.0
+            ),
+            "rejection_category_counts": dict(self.rejection_category_counts),
         }
 
     def reset(self) -> None:
@@ -219,3 +295,16 @@ class MetricsCollector:
         self.total_placed_vms = 0
         self.total_rejected_vms = 0
         self.total_disk_rejected_vms = 0
+        self.rejection_diagnostics.clear()
+        self.rejection_category_counts = {cat: 0 for cat in ALL_REJECTION_CATEGORIES}
+        self.cpu_only_rejections = 0
+        self.ram_only_rejections = 0
+        self.disk_only_rejections = 0
+        self.combined_resource_rejections = 0
+        self.cpu_involved_rejections = 0
+        self.ram_involved_rejections = 0
+        self.disk_involved_rejections = 0
+        self.fragmentation_rejections = 0
+        self.aggregate_exhaustion_rejections = 0
+        self.oversized_vm_rejections = 0
+        self.unexpected_placement_failures = 0
