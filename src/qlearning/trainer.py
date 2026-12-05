@@ -600,10 +600,24 @@ class QLearningTrainer:
 
         # Helper for moving average smoothing
         def _smooth(values: List[float], window: int = 15) -> np.ndarray:
+            values = np.asarray(values, dtype=float)
+
             if len(values) < window:
-                return np.array(values, dtype=float)
-            kernel = np.ones(window) / window
-            return np.convolve(values, kernel, mode="same")
+                return values
+
+            kernel = np.ones(window, dtype=float)
+
+            numerator = np.convolve(
+                values, kernel, mode="same"
+            )
+
+            denominator = np.convolve(
+                np.ones_like(values),
+                kernel,
+                mode="same"
+            )
+
+            return numerator / denominator
 
         saved_files: List[Path] = []
 

@@ -403,18 +403,27 @@ class QLearningPlacementAgent(BasePlacementStrategy):
             return self.rng.choice(eligible_hosts)
 
         # Exploitation (greedy): select eligible host with the highest Q-value
-        best_host = eligible_hosts[0]
-        state_first = self.discretize_state(vm, best_host, datacenter)
-        best_q = self.get_q_value(state_first, best_host.host_id)
+       # Exploitation with seeded random tie-breaking
+        best_q = float("-inf")
+        best_hosts = []
 
-        for host in eligible_hosts[1:]:
-            state_host = self.discretize_state(vm, host, datacenter)
-            q = self.get_q_value(state_host, host.host_id)
+        for host in eligible_hosts:
+            state_host = self.discretize_state(
+                vm, host, datacenter
+            )
+
+            q = self.get_q_value(
+                state_host, host.host_id
+            )
+
             if q > best_q:
                 best_q = q
-                best_host = host
+                best_hosts = [host]
 
-        return best_host
+            elif q == best_q:
+                best_hosts.append(host)
+
+        return self.rng.choice(best_hosts)
 
     # -------------------------------------------------------------------------
     # 5. Q-Learning Update
