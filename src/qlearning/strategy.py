@@ -60,9 +60,12 @@ class _PendingTransition:
     host: Optional[Host]
     placed: bool
     state: Tuple  # discretized state at the moment of host selection
-    action: Optional[Any]  # host_id selected (None if rejected)
+    action: Optional[Any]  # host_id selected (or REJECT_ACTION if rejected)
     imbalance_before: float  # datacenter std(T) before placement
     hotspots_before: int  # count of hotspot hosts before placement
+    reward: float = 0.0  # post-thermal immediate reward
+    next_state: Optional[Any] = None  # per-action next states if known intra-step
+    next_eligible_actions: Optional[List[Any]] = None
 
 
 @dataclass
@@ -126,6 +129,8 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
 
         # Pending transitions buffered within a single time step
         self._pending: List[_PendingTransition] = []
+        # Last transition of the prior time step awaiting s' from next VM or episode end
+        self._deferred_transition: Optional[_PendingTransition] = None
         # Next-arriving VM lookahead (set by on_step_begin for the following step)
         self._next_vm: Optional[VM] = None
         # Cache all arriving VMs this step for lookahead calculation
@@ -138,6 +143,7 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
     def reset_episode(self) -> None:
         """Resets per-episode state while strictly preserving learned Q-values."""
         self._pending.clear()
+        self._deferred_transition = None
         self._current_step_vms.clear()
         self.current_episode_reward = 0.0
 
@@ -159,6 +165,26 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
         if hasattr(self, "_eval_epsilon"):
             self.agent.epsilon = self._eval_epsilon
 
+    def _apply_q_update(
+        self,
+        trans: _PendingTransition,
+        next_state: Optional[Any],
+        terminal: bool,
+        next_eligible_actions: Optional[List[Any]],
+    ) -> None:
+        """Applies one Bellman Q-table update if training is enabled."""
+        if not self.training or not trans.state or trans.action is None:
+            return
+        self.agent.update(
+            state=trans.state,
+            action=trans.action,
+            reward=trans.reward,
+            next_state=next_state,
+            terminal=terminal,
+            next_eligible_actions=next_eligible_actions,
+        )
+        self.stats.total_q_updates += 1
+
     # ------------------------------------------------------------------
     # BasePlacementStrategy — required abstract method
     # ------------------------------------------------------------------
@@ -167,8 +193,9 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
         """Selects a host using epsilon-greedy policy.
 
         Records the pre-placement state and eligible hosts for later Q-update.
-        Does NOT perform the Q-update here — that happens in ``on_step_end``
-        after the thermal model is advanced.
+        Finalizes any deferred transition from the previous step using the current
+        updated datacenter state as s', then defers the current transition until
+        the subsequent decision or episode end.
 
         Args:
             vm: VM requesting placement.
@@ -178,6 +205,32 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
             Selected Host (or None if no eligible host exists).
         """
         eligible_hosts = self.agent.get_eligible_hosts(vm, datacenter)
+        if eligible_hosts:
+            current_next_state = {
+                h.host_id: self.agent.discretize_state(vm, h, datacenter)
+                for h in eligible_hosts
+            }
+            current_next_actions = [h.host_id for h in eligible_hosts]
+        else:
+            rej_state = self.agent.discretize_rejection_state(vm, datacenter)
+            current_next_state = {self.agent.REJECT_ACTION: rej_state}
+            current_next_actions = [self.agent.REJECT_ACTION]
+
+        # Complete the prior step's deferred transition now that the environment
+        # (resources + thermal + releases) has updated to the next decision state.
+        if self._deferred_transition is not None:
+            self._apply_q_update(
+                self._deferred_transition,
+                next_state=current_next_state,
+                terminal=False,
+                next_eligible_actions=current_next_actions,
+            )
+            self._deferred_transition = None
+
+        # Link prior intra-step VM decision (if any) to this post-allocation state.
+        if self._pending:
+            self._pending[-1].next_state = current_next_state
+            self._pending[-1].next_eligible_actions = current_next_actions
 
         # Snapshot imbalance and hotspot count BEFORE placement
         host_temps_before = [h.simulated_temperature_c for h in datacenter.hosts]
@@ -188,30 +241,27 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
         )
 
         if not eligible_hosts:
-            # Record a rejection-pending transition (no state/action)
+            # Record a rejection transition so rejection penalties are learned
             self._pending.append(_PendingTransition(
                 vm=vm,
                 host=None,
                 placed=False,
-                state=(),
-                action=None,
+                state=current_next_state[self.agent.REJECT_ACTION],
+                action=self.agent.REJECT_ACTION,
                 imbalance_before=imbalance_before,
                 hotspots_before=hotspots_before,
             ))
             self.stats.total_rejections += 1
             return None
 
-        # Build state for the first eligible host to represent the global state
-        # (The agent's select_host uses per-host states internally for exploitation;
-        # for the Q-table update we record the state corresponding to the chosen host.)
-        # We use the agent's existing select_host to pick the host, then reconstruct
-        # the state for that specific host for the transition record.
         selected_host = self.agent.select_host(vm, datacenter)
         if selected_host is None:
             # Fallback: exploration chose None (should not happen, but guard)
             selected_host = eligible_hosts[0]
 
-        pre_state = self.agent.discretize_state(vm, selected_host, datacenter)
+        pre_state = current_next_state.get(selected_host.host_id)
+        if pre_state is None:
+            pre_state = self.agent.discretize_state(vm, selected_host, datacenter)
 
         self._pending.append(_PendingTransition(
             vm=vm,
@@ -235,9 +285,10 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
         arriving_vms: List[VM],
         datacenter: DataCenter,
     ) -> None:
-        """Cache VMs arriving this step (used for lookahead in next-state calc)."""
+        """Cache VMs arriving this step and initialize step buffers."""
         if time_step == 0:
             self.current_episode_reward = 0.0
+            self._deferred_transition = None
         self._current_step_vms = list(arriving_vms)
         self._pending.clear()
 
@@ -254,6 +305,10 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
         for trans in reversed(self._pending):
             if trans.vm is vm:
                 trans.placed = placed
+                if not placed:
+                    if trans.host is not None:
+                        self.stats.total_rejections += 1
+                    trans.host = None
                 break
 
     def on_step_end(
@@ -262,7 +317,7 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
         datacenter: DataCenter,
         thermal_model: Any = None,
     ) -> None:
-        """Compute rewards and perform Q-table updates after the thermal update.
+        """Compute rewards and perform sequential Q-table updates after the thermal update.
 
         Called by the simulator after ``thermal_model.update_datacenter()`` so
         that reward components based on post-placement temperatures are accurate.
@@ -278,24 +333,17 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
             if t >= self.reward_calculator.config.hotspot_threshold_c
         )
 
-        # Determine the next VM (lookahead for non-terminal transitions).
-        # In the existing simulator design, all arriving VMs for this step are
-        # already in self._current_step_vms. The "next VM" is the first VM in
-        # the next step, which we don't yet know. We use a simple heuristic:
-        # treat each transition as terminal (no future Q) because:
-        #   (a) We don't have the next step's workload at this point.
-        #   (b) The imbalance/hotspot reward signal is rich enough per-step.
-        # This is the consistent approach as specified in Phase 3 requirements
-        # ("if the simulator cannot determine the next VM, implement a consistent
-        # approach based on the existing event sequence").
-        is_terminal = True
-
         for trans in self._pending:
             if trans.placed and trans.host is not None:
                 # Compute reward from post-thermal observations
                 host_temp_after = trans.host.simulated_temperature_c
                 host_util = trans.host.cpu_utilization
-                host_disk_util = trans.host.disk_io_utilization
+                if self.feature_set == "cpu_ram_disk_read":
+                    host_disk_util = trans.host.disk_read_utilization
+                elif self.feature_set == "cpu_ram_disk_write":
+                    host_disk_util = trans.host.disk_write_utilization
+                else:
+                    host_disk_util = trans.host.disk_io_utilization
                 is_new_hotspot = (hotspots_after > trans.hotspots_before)
                 is_existing_hotspot = (
                     host_temp_after >= self.reward_calculator.config.hotspot_threshold_c
@@ -313,35 +361,42 @@ class QLearningSimulatorStrategy(BasePlacementStrategy):
                     host_disk_util=host_disk_util,
                 )
                 reward = breakdown.total_reward
+                self.stats.total_placements += 1
 
             else:
                 # Rejection reward
                 breakdown = self.reward_calculator.compute_reward(placement_success=False)
                 reward = breakdown.total_reward
 
+            trans.reward = reward
             self.stats.cumulative_reward += reward
             self.current_episode_reward += reward
 
             if self.training and trans.state and trans.action is not None:
-                # Q-table update: terminal transition (no future Q term)
-                self.agent.update(
-                    state=trans.state,
-                    action=trans.action,
-                    reward=reward,
-                    next_state=None,
-                    terminal=is_terminal,
-                    next_eligible_actions=None,
-                )
-                self.stats.total_q_updates += 1
-
-            if trans.placed:
-                self.stats.total_placements += 1
-            # rejections are counted in select_host to avoid double-counting
+                if trans.next_state is not None:
+                    self._apply_q_update(
+                        trans,
+                        next_state=trans.next_state,
+                        terminal=False,
+                        next_eligible_actions=trans.next_eligible_actions,
+                    )
+                else:
+                    # Wait for the next arriving VM (for non-terminal s') or episode end (terminal)
+                    self._deferred_transition = trans
 
         self._pending.clear()
 
     def on_simulation_end(self, datacenter: DataCenter) -> None:
-        """Decay epsilon at episode end (once per simulation run)."""
+        """Finalize the final VM decision as terminal and decay epsilon."""
+        if self._deferred_transition is not None:
+            self._apply_q_update(
+                self._deferred_transition,
+                next_state=None,
+                terminal=True,
+                next_eligible_actions=None,
+            )
+            self._deferred_transition = None
+
         self.stats.episode_count += 1
         self.last_episode_reward = self.current_episode_reward
         self.stats.episode_rewards.append(self.last_episode_reward)

@@ -3,6 +3,10 @@
 import unittest
 from src.datacenter import DataCenter, Host
 from src.qlearning.agent import QLearningPlacementAgent, StateDiscretizerConfig
+from src.qlearning.reward import RewardConfig
+from src.qlearning.strategy import QLearningSimulatorStrategy
+from src.simulator import Simulator
+from src.thermal import ThermalConfig, ThermalModel
 from src.workload import VM
 
 
@@ -424,6 +428,284 @@ class TestQLearningAgent(unittest.TestCase):
         self.agent.reset_q_table()
         self.assertEqual(len(self.agent.q_table), 0)
         self.assertEqual(self.agent.get_q_value(s, "R0_H0"), 0.0)
+
+
+class TestSequentialQLearning(unittest.TestCase):
+    """Deterministic unit tests for sequential RL transitions, Bellman updates,
+    rejection propagation, valid next-action filtering, and terminal handling.
+    """
+
+    @staticmethod
+    def _simple_reward_config(w_success: float = 10.0, w_reject: float = 10.0) -> RewardConfig:
+        """Creates a reward config with zeroed shaping terms for exact Q verification."""
+        return RewardConfig(
+            w_success=w_success,
+            w_util=0.0,
+            w_temp=0.0,
+            w_new_hotspot=0.0,
+            w_hotspot_active=0.0,
+            w_imbalance=0.0,
+            w_reject=w_reject,
+        )
+
+    def test_sequential_state_transitions_and_bellman_update(self):
+        """Sequential VMs across steps update s' from post-placement DC and bootstrap future Q."""
+        dc = DataCenter.create_standard_datacenter(
+            num_racks=1, hosts_per_rack=2, cpu_per_host=8, ram_per_host=16, initial_temperature_c=25.0
+        )
+        agent = QLearningPlacementAgent(
+            learning_rate=0.5, discount_factor=0.8, epsilon=0.0, seed=0
+        )
+        strategy = QLearningSimulatorStrategy(
+            agent=agent, reward_config=self._simple_reward_config(), training=True
+        )
+        sim = Simulator(datacenter=dc, thermal_model=ThermalModel(ThermalConfig()))
+
+        vm0 = VM(vm_id="v0", cpu_demand=4, ram_demand=8, arrival_time=0, duration=10)
+        vm1 = VM(vm_id="v1", cpu_demand=4, ram_demand=8, arrival_time=1, duration=10)
+
+        # Initial pre-placement state for both empty hosts
+        s0 = agent.discretize_state(vm0, dc.hosts[0], dc)
+        self.assertEqual(s0, ("MEDIUM", "MEDIUM", "LOW", "LOW", "COOL", "COOL"))
+
+        # Bias greedy selection cleanly: vm0 -> R0_H0 (Q=2.0), then vm1 sees R0_H0=MEDIUM (Q=0.0) vs R0_H1=LOW (Q=1.0)
+        agent.set_q_value(s0, "R0_H0", 2.0)
+        agent.set_q_value(s0, "R0_H1", 1.0)
+
+        sim.run({0: [vm0], 1: [vm1]}, strategy=strategy, total_steps=3)
+
+        # Transition 0 (non-terminal):
+        # At t=1, R0_H0 is MEDIUM/MEDIUM (Q=0.0), R0_H1 is LOW/LOW (= s0, Q=1.0).
+        # max Q(s', a') = max(0.0, 1.0) = 1.0.
+        # Q(s0, R0_H0) = 2.0 + 0.5 * [10.0 + 0.8 * 1.0 - 2.0] = 6.4
+        self.assertAlmostEqual(agent.get_q_value(s0, "R0_H0"), 6.4, places=6)
+
+        # Transition 1 (final decision in episode -> terminal, future Q = 0.0):
+        # Q(s0, R0_H1) = 1.0 + 0.5 * [10.0 - 1.0] = 5.5
+        self.assertAlmostEqual(agent.get_q_value(s0, "R0_H1"), 5.5, places=6)
+        self.assertEqual(strategy.stats.total_q_updates, 2)
+        self.assertEqual(strategy.stats.total_placements, 2)
+
+    def test_intra_step_sequential_transitions(self):
+        """Multiple VMs arriving in the same step transition sequentially using updated allocations."""
+        dc = DataCenter.create_standard_datacenter(
+            num_racks=1, hosts_per_rack=2, cpu_per_host=8, ram_per_host=16, initial_temperature_c=25.0
+        )
+        agent = QLearningPlacementAgent(
+            learning_rate=0.5, discount_factor=0.8, epsilon=0.0, seed=0
+        )
+        strategy = QLearningSimulatorStrategy(
+            agent=agent, reward_config=self._simple_reward_config(), training=True
+        )
+        sim = Simulator(datacenter=dc, thermal_model=ThermalModel(ThermalConfig()))
+
+        vm0 = VM(vm_id="v0", cpu_demand=4, ram_demand=8, arrival_time=0, duration=10)
+        vm1 = VM(vm_id="v1", cpu_demand=4, ram_demand=8, arrival_time=0, duration=10)
+        s0 = agent.discretize_state(vm0, dc.hosts[0], dc)
+        agent.set_q_value(s0, "R0_H0", 2.0)
+        agent.set_q_value(s0, "R0_H1", 1.0)
+
+        sim.run({0: [vm0, vm1]}, strategy=strategy, total_steps=2)
+
+        # Identical Bellman math: vm0 -> R0_H0 (non-terminal -> 6.4), vm1 -> R0_H1 (terminal -> 5.5)
+        self.assertAlmostEqual(agent.get_q_value(s0, "R0_H0"), 6.4, places=6)
+        self.assertAlmostEqual(agent.get_q_value(s0, "R0_H1"), 5.5, places=6)
+        self.assertEqual(strategy.stats.total_q_updates, 2)
+
+    def test_future_q_value_per_host_dict_excludes_ineligible_actions(self):
+        """Per-host next_state dict evaluates each valid host's own state and ignores ineligible hosts."""
+        agent = QLearningPlacementAgent(learning_rate=0.5, discount_factor=0.8, epsilon=0.0)
+        s_curr = ("SMALL", "SMALL", "LOW", "LOW", "COOL", "COOL")
+        s_h0 = ("MEDIUM", "MEDIUM", "MEDIUM", "MEDIUM", "COOL", "COOL")
+        s_h1 = ("MEDIUM", "MEDIUM", "LOW", "LOW", "COOL", "COOL")
+        s_h2_ineligible = ("MEDIUM", "MEDIUM", "HIGH", "HIGH", "COOL", "COOL")
+
+        agent.set_q_value(s_curr, "R0_H0", 2.0)
+        agent.set_q_value(s_h0, "R0_H0", 4.0)
+        agent.set_q_value(s_h1, "R0_H1", 12.0)
+        agent.set_q_value(s_h2_ineligible, "R0_H2", 999.0)  # Must be ignored!
+
+        updated = agent.update(
+            state=s_curr,
+            action="R0_H0",
+            reward=5.0,
+            next_state={"R0_H0": s_h0, "R0_H1": s_h1, "R0_H2": s_h2_ineligible},
+            terminal=False,
+            next_eligible_actions=["R0_H0", "R0_H1"],
+        )
+        # max_future_q = max(4.0, 12.0) = 12.0
+        # 2.0 + 0.5 * (5.0 + 0.8 * 12.0 - 2.0) = 2.0 + 0.5 * 12.6 = 8.3
+        self.assertAlmostEqual(updated, 8.3, places=6)
+
+    def test_valid_action_filtering_in_simulation_ignores_full_host_q(self):
+        """Simulator transition excludes capacity-exhausted hosts from max Q(s', a')."""
+        dc = DataCenter.create_standard_datacenter(
+            num_racks=1, hosts_per_rack=2, cpu_per_host=8, ram_per_host=16, initial_temperature_c=25.0
+        )
+        agent = QLearningPlacementAgent(learning_rate=0.5, discount_factor=0.9, epsilon=0.0, seed=0)
+        strategy = QLearningSimulatorStrategy(
+            agent=agent, reward_config=self._simple_reward_config(), training=True
+        )
+        sim = Simulator(datacenter=dc, thermal_model=ThermalModel(ThermalConfig()))
+
+        vm0 = VM(vm_id="v0", cpu_demand=8, ram_demand=16, arrival_time=0, duration=10)
+        vm1 = VM(vm_id="v1", cpu_demand=4, ram_demand=8, arrival_time=1, duration=10)
+
+        s0 = agent.discretize_state(vm0, dc.hosts[0], dc)
+        agent.set_q_value(s0, "R0_H0", 2.0)
+        agent.set_q_value(s0, "R0_H1", 1.0)
+
+        # Put huge Q-value on R0_H0 in full state; R0_H0 will be INELIGIBLE for vm1!
+        s_full_h0 = ("MEDIUM", "MEDIUM", "HIGH", "HIGH", "COOL", "COOL")
+        agent.set_q_value(s_full_h0, "R0_H0", 500.0)
+        s_avail_h1 = ("MEDIUM", "MEDIUM", "LOW", "LOW", "COOL", "COOL")
+        agent.set_q_value(s_avail_h1, "R0_H1", 4.0)
+
+        metrics = sim.run({0: [vm0], 1: [vm1]}, strategy=strategy, total_steps=2)
+
+        # Only R0_H1 (Q=4.0) is valid for vm1 -> max_future_q = 4.0 (not 500.0!)
+        # Q(s0, R0_H0) = 2.0 + 0.5 * [10.0 + 0.9 * 4.0 - 2.0] = 2.0 + 0.5 * 11.6 = 7.8
+        self.assertAlmostEqual(agent.get_q_value(s0, "R0_H0"), 7.8, places=6)
+        self.assertEqual(metrics.total_placed_vms, 2)
+        for h in dc.hosts:
+            self.assertLessEqual(h.used_cpu, h.total_cpu)
+            self.assertLessEqual(h.used_ram, h.total_ram)
+
+    def test_rejection_penalty_learning_and_backward_propagation(self):
+        """Rejection applies negative reward without double-counting and propagates backward."""
+        dc = DataCenter.create_standard_datacenter(
+            num_racks=1,
+            hosts_per_rack=1,
+            cpu_per_host=4,
+            ram_per_host=8,
+            disk_io_per_host=1000.0,
+            feature_set="cpu_ram_disk",
+        )
+        agent = QLearningPlacementAgent(
+            learning_rate=0.5,
+            discount_factor=0.9,
+            epsilon=0.0,
+            seed=0,
+            feature_set="cpu_ram_disk",
+        )
+        strategy = QLearningSimulatorStrategy(
+            agent=agent, reward_config=self._simple_reward_config(10.0, 10.0), training=True
+        )
+        sim = Simulator(datacenter=dc, thermal_model=ThermalModel(ThermalConfig()))
+
+        vm0 = VM(vm_id="v0", cpu_demand=4, ram_demand=8, arrival_time=0, duration=10, disk_io_demand=500.0)
+        vm1 = VM(vm_id="v1", cpu_demand=2, ram_demand=4, arrival_time=1, duration=10, disk_io_demand=600.0)
+        schedule = {0: [vm0], 1: [vm1]}
+
+        s0 = agent.discretize_state(vm0, dc.hosts[0], dc)
+
+        # --- Episode 1 ---
+        metrics1 = sim.run(schedule, strategy=strategy, total_steps=3)
+        self.assertEqual(metrics1.total_placed_vms, 1)
+        self.assertEqual(metrics1.total_rejected_vms, 1)
+        self.assertEqual(strategy.stats.total_rejections, 1)  # No double counting
+        self.assertAlmostEqual(strategy.last_episode_reward, 0.0, places=6)  # +10.0 + (-10.0)
+        self.assertEqual(strategy.stats.total_q_updates, 2)
+
+        # Rejection state captured when R0_H0 is saturated
+        dc.hosts[0].used_cpu = 4
+        dc.hosts[0].used_ram = 8
+        dc.hosts[0].used_disk_io = 500.0
+        s_rej = agent.discretize_rejection_state(vm1, dc)
+
+        # Episode 1 Q-values:
+        # Q(s0, R0_H0) = 0 + 0.5 * (10.0 + 0.9 * 0.0 - 0.0) = 5.0
+        # Q(s_rej, REJECT) = 0 + 0.5 * (-10.0 - 0.0) = -5.0
+        self.assertAlmostEqual(agent.get_q_value(s0, "R0_H0"), 5.0, places=6)
+        self.assertAlmostEqual(agent.get_q_value(s_rej, agent.REJECT_ACTION), -5.0, places=6)
+
+        # --- Episode 2 (same workload; Q(s_rej, REJECT)=-5.0 propagates to Q(s0, R0_H0)) ---
+        sim.reset(initial_temp=25.0, workload_schedule=schedule)
+        strategy.reset_episode()
+        sim.run(schedule, strategy=strategy, total_steps=3)
+
+        # Episode 2 Q-values:
+        # Q(s0, R0_H0) = 5.0 + 0.5 * [10.0 + 0.9 * (-5.0) - 5.0] = 5.25 (vs 7.5 without propagation)
+        # Q(s_rej, REJECT) = -5.0 + 0.5 * [-10.0 - (-5.0)] = -7.5
+        self.assertAlmostEqual(agent.get_q_value(s0, "R0_H0"), 5.25, places=6)
+        self.assertAlmostEqual(agent.get_q_value(s_rej, agent.REJECT_ACTION), -7.5, places=6)
+        self.assertEqual(strategy.stats.total_rejections, 2)
+        self.assertEqual(strategy.stats.total_q_updates, 4)
+
+    def test_disk_capacity_rejection_enforced_and_penalized(self):
+        """Disk-only rejection respects disk limit, avoids invalid state transitions, and learns negative Q."""
+        dc = DataCenter.create_standard_datacenter(
+            num_racks=1,
+            hosts_per_rack=1,
+            cpu_per_host=16,
+            ram_per_host=64,
+            disk_io_per_host=1000.0,
+            feature_set="cpu_ram_disk",
+        )
+        agent = QLearningPlacementAgent(
+            learning_rate=0.25, discount_factor=0.9, epsilon=0.0, feature_set="cpu_ram_disk"
+        )
+        strategy = QLearningSimulatorStrategy(
+            agent=agent, reward_config=self._simple_reward_config(10.0, 8.0), training=True
+        )
+        sim = Simulator(datacenter=dc, thermal_model=ThermalModel(ThermalConfig()))
+
+        vm0 = VM(vm_id="v0", cpu_demand=2, ram_demand=4, arrival_time=0, duration=10, disk_io_demand=700.0)
+        vm1 = VM(vm_id="v1", cpu_demand=2, ram_demand=4, arrival_time=0, duration=10, disk_io_demand=500.0)
+
+        metrics = sim.run({0: [vm0, vm1]}, strategy=strategy, total_steps=2)
+
+        self.assertEqual(metrics.total_placed_vms, 1)
+        self.assertEqual(metrics.total_rejected_vms, 1)
+        self.assertEqual(metrics.summary()["disk_rejected_vms"], 1)
+        self.assertEqual(dc.hosts[0].used_disk_io, 700.0)
+        s_rej = agent.discretize_rejection_state(vm1, dc)
+        # Terminal rejection update: 0 + 0.25 * (-8.0) = -2.0
+        self.assertAlmostEqual(agent.get_q_value(s_rej, agent.REJECT_ACTION), -2.0, places=6)
+
+    def test_terminal_transition_and_final_episode_decision_across_empty_steps(self):
+        """Final VM decision in an episode is flushed at episode end with future Q = 0.0."""
+        dc = DataCenter.create_standard_datacenter(
+            num_racks=1, hosts_per_rack=2, cpu_per_host=8, ram_per_host=16
+        )
+        agent = QLearningPlacementAgent(learning_rate=0.5, discount_factor=0.9, epsilon=0.0, seed=0)
+        strategy = QLearningSimulatorStrategy(
+            agent=agent, reward_config=self._simple_reward_config(10.0, 10.0), training=True
+        )
+        sim = Simulator(datacenter=dc, thermal_model=ThermalModel(ThermalConfig()))
+
+        vm_only = VM(vm_id="v_last", cpu_demand=2, ram_demand=4, arrival_time=1, duration=2)
+        s0 = agent.discretize_state(vm_only, dc.hosts[0], dc)
+        agent.set_q_value(s0, "R0_H0", 4.0)
+        agent.set_q_value(s0, "R0_H1", 1.0)
+        # Sentinel Q-value in another state that must NEVER be bootstrapped on terminal
+        agent.set_q_value(("LARGE", "LARGE", "HIGH", "HIGH", "HOT", "CRITICAL"), "R0_H0", 1000.0)
+
+        # Arrives at step 1, followed by empty steps 2, 3, 4
+        sim.run({1: [vm_only]}, strategy=strategy, total_steps=5)
+
+        # Final decision must use terminal target r = 10.0 (no gamma * max_future_q)
+        # Q(s0, R0_H0) = 4.0 + 0.5 * (10.0 - 4.0) = 7.0
+        self.assertAlmostEqual(agent.get_q_value(s0, "R0_H0"), 7.0, places=6)
+        self.assertEqual(strategy.stats.total_q_updates, 1)
+        self.assertAlmostEqual(strategy.last_episode_reward, 10.0, places=6)
+
+    def test_terminal_flag_overrides_non_empty_next_state(self):
+        """agent.update(..., terminal=True) always zeros out future Q even when next_state is given."""
+        agent = QLearningPlacementAgent(learning_rate=0.4, discount_factor=0.95)
+        s = ("SMALL", "SMALL", "LOW", "LOW", "COOL", "COOL")
+        agent.set_q_value(s, "R0_H0", 2.0)
+
+        new_q = agent.update(
+            state=s,
+            action="R0_H0",
+            reward=7.0,
+            next_state={"R0_H0": s, "R0_H1": s},
+            terminal=True,
+            next_eligible_actions=["R0_H0", "R0_H1"],
+        )
+        # Expected: 2.0 + 0.4 * (7.0 - 2.0) = 4.0
+        self.assertAlmostEqual(new_q, 4.0, places=6)
 
 
 if __name__ == "__main__":

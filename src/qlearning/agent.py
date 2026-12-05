@@ -101,6 +101,8 @@ class QTable(dict):
 class QLearningPlacementAgent(BasePlacementStrategy):
     """Tabular Q-Learning agent for intelligent, thermal-aware VM placement."""
 
+    REJECT_ACTION = "REJECT"
+
     def __init__(
         self,
         learning_rate: float = 0.1,
@@ -320,6 +322,55 @@ class QLearningPlacementAgent(BasePlacementStrategy):
             if host.can_accommodate(vm, feature_set=self.feature_set)
         ]
 
+    def discretize_rejection_state(
+        self,
+        vm: VM,
+        datacenter: Optional[DataCenter] = None,
+    ) -> Tuple:
+        """Builds a discretized state tuple representing a rejection decision context."""
+        if datacenter is not None and datacenter.hosts:
+            n_hosts = len(datacenter.hosts)
+            avg_cpu = sum(h.cpu_utilization for h in datacenter.hosts) / n_hosts
+            avg_ram = sum(h.ram_utilization for h in datacenter.hosts) / n_hosts
+            avg_temp = sum(h.simulated_temperature_c for h in datacenter.hosts) / n_hosts
+            if self.feature_set == "cpu_ram_disk_read":
+                avg_disk = sum(h.disk_read_utilization for h in datacenter.hosts) / n_hosts
+            elif self.feature_set == "cpu_ram_disk_write":
+                avg_disk = sum(h.disk_write_utilization for h in datacenter.hosts) / n_hosts
+            else:
+                avg_disk = sum(h.disk_io_utilization for h in datacenter.hosts) / n_hosts
+        else:
+            avg_cpu = 0.0
+            avg_ram = 0.0
+            avg_disk = 0.0
+            avg_temp = 25.0
+
+        return self.discretize_state(
+            vm=vm,
+            datacenter=datacenter,
+            host_cpu=avg_cpu,
+            host_ram=avg_ram,
+            host_disk=avg_disk,
+            host_temp=avg_temp,
+        )
+
+    def build_next_state_actions(
+        self,
+        vm: VM,
+        datacenter: DataCenter,
+    ) -> Tuple[Dict[Any, Tuple], List[Any]]:
+        """Builds per-action next states and feasible next actions for an arriving VM."""
+        eligible_hosts = self.get_eligible_hosts(vm, datacenter)
+        if eligible_hosts:
+            next_states = {
+                h.host_id: self.discretize_state(vm, h, datacenter)
+                for h in eligible_hosts
+            }
+            return next_states, [h.host_id for h in eligible_hosts]
+
+        rej_state = self.discretize_rejection_state(vm, datacenter)
+        return {self.REJECT_ACTION: rej_state}, [self.REJECT_ACTION]
+
     # -------------------------------------------------------------------------
     # 3. Q-Value Lookup & Modification
     # -------------------------------------------------------------------------
@@ -464,19 +515,34 @@ class QLearningPlacementAgent(BasePlacementStrategy):
             max_future_q = 0.0
         elif next_eligible_actions is not None:
             if len(next_eligible_actions) > 0:
-                max_future_q = max(
-                    self.get_q_value(next_state, a_next)
-                    for a_next in next_eligible_actions
-                )
+                if isinstance(next_state, dict):
+                    future_qs = []
+                    for a_next in next_eligible_actions:
+                        a_key = a_next.host_id if hasattr(a_next, "host_id") else a_next
+                        if a_key in next_state:
+                            future_qs.append(self.get_q_value(next_state[a_key], a_key))
+                    max_future_q = max(future_qs) if future_qs else 0.0
+                else:
+                    max_future_q = max(
+                        self.get_q_value(next_state, a_next)
+                        for a_next in next_eligible_actions
+                    )
             else:
                 max_future_q = 0.0
         else:
-            # Query known actions in Q-table for next_state
-            known_qs = [
-                val for (s_k, _), val in self.q_table.items()
-                if s_k == next_state
-            ]
-            max_future_q = max(known_qs) if known_qs else 0.0
+            if isinstance(next_state, dict):
+                future_qs = [
+                    self.get_q_value(s_a, a_k)
+                    for a_k, s_a in next_state.items()
+                ]
+                max_future_q = max(future_qs) if future_qs else 0.0
+            else:
+                # Query known actions in Q-table for next_state
+                known_qs = [
+                    val for (s_k, _), val in self.q_table.items()
+                    if s_k == next_state
+                ]
+                max_future_q = max(known_qs) if known_qs else 0.0
 
         td_target = reward + (0.0 if terminal else self.discount_factor * max_future_q)
         td_error = td_target - current_q
