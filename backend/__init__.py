@@ -1,0 +1,1 @@
+"""ThermoPlace FastAPI backend package."""

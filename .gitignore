@@ -14,3 +14,5 @@ venv/
 ThermoPlace-review.zip
 
 backups/
+frontend/node_modules/
+frontend/dist/

@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2f394c #161b24;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #161b24;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #2f394c;
+    border-radius: 3px;
+  }
+}
+
+/* Custom sleek range slider matching reference control room */
+input[type="range"].dc-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: #2b3446;
+  outline: none;
+}
+
+input[type="range"].dc-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  border: 2px solid #0f172a;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+}
+
+input[type="range"].dc-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  border: 2px solid #0f172a;
+  cursor: pointer;
+}
