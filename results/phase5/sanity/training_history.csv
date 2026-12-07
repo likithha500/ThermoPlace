@@ -1,0 +1,6 @@
+episode,cumulative_reward,avg_reward_per_decision,successful_placements,rejected_vms,total_hotspots,max_host_temperature,avg_host_temperature,thermal_imbalance,avg_cpu_utilization,avg_ram_utilization,epsilon,q_table_entries,avg_disk_io_utilization,avg_disk_read_throughput,avg_disk_write_throughput,disk_rejected_vms,disk_capacity_violations
+1,3038.0336,2.4304,944,306,0,68.68,48.22,2.1944,0.6532,0.3352,0.995,894,0.008,727.99,219.3,1,0
+2,2819.8975,2.2559,930,320,0,70.08,48.22,2.2318,0.653,0.3346,0.99003,1620,0.008,727.97,219.23,1,0
+3,2892.0875,2.3137,934,316,0,64.76,48.21,2.132,0.6545,0.3346,0.98507,2192,0.008,727.63,219.15,1,0
+4,2723.4128,2.1787,924,326,0,65.14,48.22,2.161,0.6552,0.3345,0.98015,2630,0.008,727.97,219.22,1,0
+5,2837.4902,2.27,930,320,0,63.21,48.22,2.1666,0.6541,0.3347,0.97525,3009,0.008,727.98,219.27,1,0

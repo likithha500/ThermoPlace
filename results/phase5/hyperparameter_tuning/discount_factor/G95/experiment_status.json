@@ -1,0 +1,10 @@
+{
+  "training_completed": true,
+  "evaluations_completed": {
+    "42": true,
+    "43": true,
+    "44": true
+  },
+  "reused_from": "models\\qlearning\\phase5\\tuning\\learning_rate\\LR01\\checkpoint_ep25.json",
+  "training_time_s": 0.0
+}

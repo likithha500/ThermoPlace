@@ -1,0 +1,11 @@
+{
+  "training_completed": true,
+  "evaluations_completed": {
+    "42": true,
+    "43": true,
+    "44": true
+  },
+  "training_time_s": 1832.81,
+  "final_epsilon": 0.8822202429488013,
+  "q_table_entries": 7062
+}
