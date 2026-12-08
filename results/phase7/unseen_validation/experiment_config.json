@@ -1,0 +1,31 @@
+{
+  "seeds": [
+    46,
+    47,
+    48,
+    49,
+    50
+  ],
+  "models": {
+    "Q42": [
+      42,
+      "87ea23c4dc834738b52951499aebc9d9c3f56c9cb7a27555e93cca9656fa73d5"
+    ],
+    "Q45": [
+      45,
+      "dc6b49c39085b71ae6ade99641aa7b653da8fd26752df3c825d9d38fa7dcf272"
+    ]
+  },
+  "features": "cpu_ram_disk",
+  "steps": 1000,
+  "racks": 50,
+  "hosts_per_rack": 4,
+  "cpu": 16,
+  "ram": 64,
+  "disk": 100000,
+  "ambient": 25,
+  "hotspot": 75,
+  "lambda": 2,
+  "scope": "new realizations of same trace pool",
+  "git": "daf76737c50e972c593b0dd00f4079c100dbb2c2"
+}
