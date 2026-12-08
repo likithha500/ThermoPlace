@@ -1,0 +1,20 @@
+{
+  "config": {
+    "exp_id": "ED98",
+    "alpha": 0.01,
+    "gamma": 0.9,
+    "epsilon_decay": 0.98,
+    "episodes": 25,
+    "train_seed": 42,
+    "feature_set": "cpu_ram_disk"
+  },
+  "training_completed": true,
+  "evaluations_completed": {
+    "ep25_seed42": true,
+    "ep25_seed43": true,
+    "ep25_seed44": true
+  },
+  "training_time_s": 610.46,
+  "final_epsilon": 0.6034647297788965,
+  "q_table_entries": 6542
+}

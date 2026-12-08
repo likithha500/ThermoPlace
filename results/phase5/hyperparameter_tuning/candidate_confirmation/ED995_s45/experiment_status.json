@@ -1,0 +1,26 @@
+{
+  "config": {
+    "exp_id": "ED995_s45",
+    "alpha": 0.01,
+    "gamma": 0.9,
+    "epsilon_decay": 0.995,
+    "episodes": 100,
+    "train_seed": 45,
+    "feature_set": "cpu_ram_disk"
+  },
+  "training_completed": true,
+  "evaluations_completed": {
+    "ep25_seed43": true,
+    "ep25_seed44": true,
+    "ep50_seed43": true,
+    "ep50_seed44": true,
+    "ep75_seed43": true,
+    "ep75_seed44": true,
+    "ep100_seed42": true,
+    "ep100_seed43": true,
+    "ep100_seed44": true
+  },
+  "training_time_s": 2650.57,
+  "final_epsilon": 0.6057704364907278,
+  "q_table_entries": 11955
+}

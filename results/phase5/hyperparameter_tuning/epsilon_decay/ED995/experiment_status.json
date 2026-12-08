@@ -1,0 +1,19 @@
+{
+  "config": {
+    "exp_id": "ED995",
+    "alpha": 0.01,
+    "gamma": 0.9,
+    "epsilon_decay": 0.995,
+    "episodes": 25,
+    "train_seed": 42,
+    "feature_set": "cpu_ram_disk"
+  },
+  "training_completed": true,
+  "evaluations_completed": {
+    "ep25_seed42": true,
+    "ep25_seed43": true,
+    "ep25_seed44": true
+  },
+  "reused_from": "models\\qlearning\\phase5\\tuning\\discount_factor\\G90\\checkpoint_ep25.json",
+  "training_time_s": 0.0
+}

@@ -1,0 +1,20 @@
+{
+  "config": {
+    "exp_id": "ED90",
+    "alpha": 0.01,
+    "gamma": 0.9,
+    "epsilon_decay": 0.9,
+    "episodes": 25,
+    "train_seed": 42,
+    "feature_set": "cpu_ram_disk"
+  },
+  "training_completed": true,
+  "evaluations_completed": {
+    "ep25_seed42": true,
+    "ep25_seed43": true,
+    "ep25_seed44": true
+  },
+  "training_time_s": 459.72,
+  "final_epsilon": 0.07178979876918531,
+  "q_table_entries": 4946
+}
