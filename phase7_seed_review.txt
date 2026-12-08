@@ -1,0 +1,52 @@
+﻿
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase5\hyperparameter_tuning\candidate_confirmation\ED95_s42\experiment_status.json
+LineNumber : 15
+Line       :     "ep50_seed43": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase5\hyperparameter_tuning\candidate_confirmation\ED95_s42\experiment_status.json
+LineNumber : 16
+Line       :     "ep50_seed44": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase5\hyperparameter_tuning\candidate_confirmation\ED95_s45\experiment_status.json
+LineNumber : 15
+Line       :     "ep50_seed43": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase5\hyperparameter_tuning\candidate_confirmation\ED95_s45\experiment_status.json
+LineNumber : 16
+Line       :     "ep50_seed44": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase5\hyperparameter_tuning\candidate_confirmation\ED995_s42\experiment_status.json
+LineNumber : 15
+Line       :     "ep50_seed43": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase5\hyperparameter_tuning\candidate_confirmation\ED995_s42\experiment_status.json
+LineNumber : 16
+Line       :     "ep50_seed44": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase5\hyperparameter_tuning\candidate_confirmation\ED995_s45\experiment_status.json
+LineNumber : 15
+Line       :     "ep50_seed43": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase5\hyperparameter_tuning\candidate_confirmation\ED995_s45\experiment_status.json
+LineNumber : 16
+Line       :     "ep50_seed44": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase6\final_training\ED995_s42\experiment_status.json
+LineNumber : 30
+Line       :     "ep50_seed43": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase6\final_training\ED995_s42\experiment_status.json
+LineNumber : 31
+Line       :     "ep50_seed44": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase6\final_training\ED995_s45\experiment_status.json
+LineNumber : 30
+Line       :     "ep50_seed43": true,
+
+Path       : C:\Users\likitha s\ThermoPlace\results\phase6\final_training\ED995_s45\experiment_status.json
+LineNumber : 31
+Line       :     "ep50_seed44": true,
+
+
+

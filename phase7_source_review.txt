@@ -1,0 +1,2584 @@
+﻿"""Traditional First Fit VM placement strategy for ThermoPlace.
+
+First Fit is a standard heuristic that iterates sequentially through available
+hosts and places the VM on the very first host that satisfies CPU and RAM
+capacity constraints.
+
+Thermal Characteristics:
+Because First Fit always packs workload onto the earliest servers in the list,
+it tends to create severe local hotspots on the first few hosts/racks while
+leaving remaining servers idle. This serves as the primary baseline to benchmark
+against thermal-aware RL schedulers.
+"""
+
+from typing import Optional
+from src.placement.base import BasePlacementStrategy
+from src.datacenter import DataCenter, Host
+from src.workload import VM
+
+
+class FirstFitPlacement(BasePlacementStrategy):
+    """Places arriving VMs on the first host with sufficient capacity across enabled resources."""
+
+    def __init__(self, feature_set: str = "cpu_ram", name: str = "First-Fit"):
+        super().__init__(name=name)
+        self.feature_set = feature_set
+
+    def select_host(self, vm: VM, datacenter: DataCenter) -> Optional[Host]:
+        """Iterates through hosts sequentially and returns the first capable host.
+
+        Enforces CPU, RAM, and Disk I/O constraints according to self.feature_set.
+
+        Args:
+            vm: Virtual Machine requesting placement.
+            datacenter: Current state of the data center.
+
+        Returns:
+            The first Host instance that can accommodate the VM, or None if none found.
+        """
+        for host in datacenter.hosts:
+            if host.can_accommodate(vm, feature_set=self.feature_set):
+                return host
+        return None
+"""Random Feasible VM placement strategy for ThermoPlace.
+
+Selects uniformly at random among all physical hosts that satisfy active
+capacity constraints (CPU, RAM, and optional Disk I/O) using a deterministic
+random seed for reproducible comparisons.
+"""
+
+import random
+from typing import Optional
+
+from src.datacenter import DataCenter, Host
+from src.placement.base import BasePlacementStrategy
+from src.workload import VM
+
+
+class RandomFeasiblePlacement(BasePlacementStrategy):
+    """Places arriving VMs uniformly at random onto any capacity-feasible host."""
+
+    def __init__(
+        self,
+        seed: Optional[int] = 42,
+        feature_set: str = "cpu_ram",
+        name: str = "Random-Feasible",
+    ) -> None:
+        super().__init__(name=name)
+        self.seed = seed
+        self.feature_set = feature_set
+        self.rng = random.Random(seed)
+
+    def select_host(self, vm: VM, datacenter: DataCenter) -> Optional[Host]:
+        """Filters eligible hosts and selects one uniformly at random.
+
+        Args:
+            vm: Virtual Machine requesting placement.
+            datacenter: Current state of the data center.
+
+        Returns:
+            A randomly selected Host capable of accommodating the VM, or None.
+        """
+        eligible = [
+            host
+            for host in datacenter.hosts
+            if host.can_accommodate(vm, feature_set=self.feature_set)
+        ]
+        if not eligible:
+            return None
+        return self.rng.choice(eligible)
+"""Base placement strategy interface for ThermoPlace."""
+
+from abc import ABC, abstractmethod
+from typing import Any, List, Optional
+from src.datacenter import DataCenter, Host
+from src.workload import VM
+
+
+class BasePlacementStrategy(ABC):
+    """Abstract base class for VM placement algorithms.
+
+    Subclasses must implement ``select_host``.
+    All other lifecycle hooks are optional no-ops that subclasses may override.
+    """
+
+    def __init__(self, name: str):
+        self.name = name
+
+    @abstractmethod
+    def select_host(self, vm: VM, datacenter: DataCenter) -> Optional[Host]:
+        """Selects a host machine to place the arriving VM.
+
+        Args:
+            vm: Virtual Machine requesting placement.
+            datacenter: The physical data center topology and state.
+
+        Returns:
+            The selected Host instance if capacity allows, or None if rejected.
+        """
+        pass
+
+    # ------------------------------------------------------------------
+    # Optional lifecycle hooks â€” default implementations are no-ops so
+    # that existing strategies (e.g. FirstFitPlacement) need no changes.
+    # ------------------------------------------------------------------
+
+    def on_step_begin(
+        self,
+        time_step: int,
+        arriving_vms: List[VM],
+        datacenter: DataCenter,
+    ) -> None:
+        """Called at the start of every simulator time step, before any placements.
+
+        Args:
+            time_step: Index of the current discrete time step.
+            arriving_vms: VMs that will arrive during this step.
+            datacenter: Current datacenter state.
+        """
+        pass
+
+    def on_placement_outcome(
+        self,
+        vm: VM,
+        host: Optional[Host],
+        placed: bool,
+        time_step: int,
+        datacenter: DataCenter,
+    ) -> None:
+        """Called immediately after a VM placement attempt (success or rejection).
+
+        Args:
+            vm: The VM that was attempted to be placed.
+            host: The Host selected (None if rejected or allocation failed).
+            placed: True if the VM was successfully allocated to ``host``.
+            time_step: Current simulation time step.
+            datacenter: Current datacenter state (after allocation, before thermal update).
+        """
+        pass
+
+    def on_step_end(
+        self,
+        time_step: int,
+        datacenter: DataCenter,
+        thermal_model: Any = None,
+    ) -> None:
+        """Called at the end of a simulator time step, after the thermal model update.
+
+        This is the correct point to compute rewards and perform Q-table updates
+        for strategies that require post-thermal observations.
+
+        Args:
+            time_step: Index of the completed time step.
+            datacenter: Datacenter state after thermal update.
+            thermal_model: The ThermalModel instance (may be None for strategies
+                           that do not need it).
+        """
+        pass
+
+    def on_simulation_end(self, datacenter: DataCenter) -> None:
+        """Called once after the entire simulation run completes.
+
+        Args:
+            datacenter: Final state of the datacenter.
+        """
+        pass
+
+"""Workload generation module for ThermoPlace.
+
+Provides:
+1. Virtual Machine (VM) model supporting synthetic and real CPU traces.
+2. Deterministic synthetic VM arrival generation (WorkloadGenerator).
+3. Trace workload generation from real CPU utilization traces
+   (TraceWorkloadGenerator).
+
+Scientific & Modeling Assumptions:
+- cpu_demand represents reserved CPU capacity used for placement.
+- current_cpu_utilization represents dynamic CPU utilization from traces.
+- current_actual_cpu = cpu_demand * (utilization / 100).
+- RAM demand represents provisioned memory capacity. Missing RAM
+  measurements are not fabricated.
+"""
+
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Union
+
+import numpy as np
+
+try:
+    from src.dataset_loader import VMTrace
+except ImportError:
+    VMTrace = Any  # type: ignore
+
+
+@dataclass
+class VM:
+    """Represents a Virtual Machine in the simulation."""
+
+    vm_id: Union[int, str]
+    cpu_demand: int
+    ram_demand: int
+    arrival_time: int
+    duration: int = 0
+    remaining_duration: int = 0
+    cpu_trace: Optional[List[float]] = None
+    current_sample_index: int = 0
+    trace_id: Optional[str] = None
+    loop_trace: bool = False
+    disk_read_demand: float = 0.0
+    disk_write_demand: float = 0.0
+    disk_io_demand: float = 0.0
+    disk_read_trace: Optional[List[float]] = None
+    disk_write_trace: Optional[List[float]] = None
+    timestamps: Optional[List[int]] = None
+
+    def __post_init__(self):
+        """Normalize trace data and initialize VM duration."""
+
+        if self.cpu_trace is not None:
+            if hasattr(self.cpu_trace, "cpu_samples"):
+                if self.trace_id is None and hasattr(self.cpu_trace, "vm_id"):
+                    self.trace_id = str(self.cpu_trace.vm_id)
+
+                if (
+                    self.disk_read_trace is None
+                    and getattr(self.cpu_trace, "disk_read_samples", None)
+                ):
+                    self.disk_read_trace = [
+                        float(x) for x in self.cpu_trace.disk_read_samples
+                    ]
+
+                if (
+                    self.disk_write_trace is None
+                    and getattr(self.cpu_trace, "disk_write_samples", None)
+                ):
+                    self.disk_write_trace = [
+                        float(x) for x in self.cpu_trace.disk_write_samples
+                    ]
+
+                if (
+                    self.timestamps is None
+                    and getattr(self.cpu_trace, "timestamps", None)
+                ):
+                    self.timestamps = list(self.cpu_trace.timestamps)
+
+                self.cpu_trace = [
+                    float(x) for x in self.cpu_trace.cpu_samples
+                ]
+
+            elif isinstance(self.cpu_trace, (list, tuple)):
+                self.cpu_trace = [float(x) for x in self.cpu_trace]
+
+            if self.duration <= 0 and len(self.cpu_trace) > 0:
+                self.duration = len(self.cpu_trace)
+
+        if self.disk_read_trace is not None:
+            if isinstance(self.disk_read_trace, (list, tuple)):
+                self.disk_read_trace = [
+                    float(x) for x in self.disk_read_trace
+                ]
+
+                if self.duration <= 0 and len(self.disk_read_trace) > 0:
+                    self.duration = len(self.disk_read_trace)
+
+        if self.disk_write_trace is not None:
+            if isinstance(self.disk_write_trace, (list, tuple)):
+                self.disk_write_trace = [
+                    float(x) for x in self.disk_write_trace
+                ]
+
+                if self.duration <= 0 and len(self.disk_write_trace) > 0:
+                    self.duration = len(self.disk_write_trace)
+
+        # Initialize disk demands from the first available trace samples.
+        if (
+            self.disk_read_demand == 0.0
+            and self.disk_read_trace
+        ):
+            self.disk_read_demand = float(self.disk_read_trace[0])
+
+        if (
+            self.disk_write_demand == 0.0
+            and self.disk_write_trace
+        ):
+            self.disk_write_demand = float(self.disk_write_trace[0])
+
+        if self.disk_io_demand == 0.0:
+            self.disk_io_demand = (
+                self.disk_read_demand + self.disk_write_demand
+            )
+
+        if self.remaining_duration == 0:
+            self.remaining_duration = self.duration
+
+    @property
+    def current_cpu_utilization(self) -> Optional[float]:
+        """Return the current CPU utilization percentage."""
+
+        if self.cpu_trace is None or len(self.cpu_trace) == 0:
+            return None
+
+        if self.loop_trace:
+            idx = self.current_sample_index % len(self.cpu_trace)
+            return self.cpu_trace[idx]
+
+        if self.current_sample_index < len(self.cpu_trace):
+            return self.cpu_trace[self.current_sample_index]
+
+        return None
+
+    @property
+    def current_actual_cpu(self) -> float:
+        """Return actual CPU capacity currently utilized."""
+
+        util = self.current_cpu_utilization
+
+        if util is not None:
+            return self.cpu_demand * (util / 100.0)
+
+        return float(self.cpu_demand)
+
+    @property
+    def current_disk_read(self) -> Optional[float]:
+        """Return current disk read throughput in KB/s."""
+
+        if self.disk_read_trace:
+            if self.loop_trace:
+                idx = self.current_sample_index % len(self.disk_read_trace)
+                return self.disk_read_trace[idx]
+
+            if self.current_sample_index < len(self.disk_read_trace):
+                return self.disk_read_trace[self.current_sample_index]
+
+            return None
+
+        return float(self.disk_read_demand)
+
+    @property
+    def current_disk_write(self) -> Optional[float]:
+        """Return current disk write throughput in KB/s."""
+
+        if self.disk_write_trace:
+            if self.loop_trace:
+                idx = self.current_sample_index % len(self.disk_write_trace)
+                return self.disk_write_trace[idx]
+
+            if self.current_sample_index < len(self.disk_write_trace):
+                return self.disk_write_trace[self.current_sample_index]
+
+            return None
+
+        return float(self.disk_write_demand)
+
+    @property
+    def current_total_disk_io(self) -> float:
+        """Return combined disk read and write throughput."""
+
+        read = self.current_disk_read
+        write = self.current_disk_write
+
+        if read is None and write is None:
+            return float(self.disk_io_demand)
+
+        return float((read or 0.0) + (write or 0.0))
+
+    @property
+    def disk_read_throughput(self) -> float:
+        """Alias for current disk read throughput."""
+
+        value = self.current_disk_read
+        return (
+            float(value)
+            if value is not None
+            else float(self.disk_read_demand)
+        )
+
+    @property
+    def disk_write_throughput(self) -> float:
+        """Alias for current disk write throughput."""
+
+        value = self.current_disk_write
+        return (
+            float(value)
+            if value is not None
+            else float(self.disk_write_demand)
+        )
+
+    @property
+    def total_disk_io(self) -> float:
+        """Alias for current total disk I/O."""
+
+        return self.current_total_disk_io
+
+    @property
+    def total_disk_io_demand(self) -> float:
+        """Return reserved disk I/O demand."""
+
+        return float(self.disk_io_demand)
+
+    @property
+    def current_timestamp(self) -> Optional[int]:
+        """Return the current observation timestamp in milliseconds."""
+
+        if self.timestamps:
+            if self.loop_trace:
+                idx = self.current_sample_index % len(self.timestamps)
+                return self.timestamps[idx]
+
+            if self.current_sample_index < len(self.timestamps):
+                return self.timestamps[self.current_sample_index]
+
+        return None
+
+    @property
+    def has_trace(self) -> bool:
+        """Check whether the VM has a CPU trace."""
+
+        return self.cpu_trace is not None and len(self.cpu_trace) > 0
+
+    @property
+    def is_trace_finished(self) -> bool:
+        """Check whether all CPU trace samples have been consumed."""
+
+        if self.cpu_trace is None:
+            return False
+
+        if self.loop_trace:
+            return False
+
+        return self.current_sample_index >= len(self.cpu_trace)
+
+    @property
+    def total_trace_samples(self) -> int:
+        """Return the total number of CPU trace samples."""
+
+        return len(self.cpu_trace) if self.cpu_trace is not None else 0
+
+    @property
+    def remaining_trace_samples(self) -> int:
+        """Return the number of remaining CPU trace samples."""
+
+        if self.cpu_trace is None:
+            return 0
+
+        if self.loop_trace:
+            return self.remaining_duration
+
+        return max(
+            0,
+            len(self.cpu_trace) - self.current_sample_index
+        )
+
+    def tick(self) -> bool:
+        """Advance VM execution by one simulation time step."""
+
+        if self.cpu_trace is not None:
+            if self.loop_trace and len(self.cpu_trace) > 0:
+                self.current_sample_index += 1
+
+            elif self.current_sample_index < len(self.cpu_trace):
+                self.current_sample_index += 1
+
+        self.remaining_duration -= 1
+
+        return not self.is_finished()
+
+    def is_finished(self) -> bool:
+        """Check whether the VM has completed its execution."""
+
+        if self.cpu_trace is not None and not self.loop_trace:
+            if self.current_sample_index >= len(self.cpu_trace):
+                return True
+
+        return self.remaining_duration <= 0
+
+    def reset(self) -> None:
+        """Reset VM duration and trace position."""
+
+        self.remaining_duration = self.duration
+        self.current_sample_index = 0
+
+    @classmethod
+    def from_trace(
+        cls,
+        trace: Union["VMTrace", List[float]],
+        vm_id: Optional[Union[int, str]] = None,
+        cpu_demand: int = 2,
+        ram_demand: int = 4,
+        disk_io_demand: Optional[float] = None,
+        disk_read_demand: Optional[float] = None,
+        disk_write_demand: Optional[float] = None,
+        arrival_time: int = 0,
+        duration: Optional[int] = None,
+        loop_trace: bool = False,
+    ) -> "VM":
+        """Create a VM using a real CPU trace and optional disk traces."""
+
+        trace_id = None
+        disk_read_samples = None
+        disk_write_samples = None
+        timestamps = None
+
+        if hasattr(trace, "cpu_samples"):
+            samples = list(trace.cpu_samples)
+            trace_id = str(trace.vm_id)
+
+            if vm_id is None:
+                vm_id = trace.vm_id
+
+            if getattr(trace, "disk_read_samples", None) is not None:
+                disk_read_samples = [
+                    float(x) for x in trace.disk_read_samples
+                ]
+
+            if getattr(trace, "disk_write_samples", None) is not None:
+                disk_write_samples = [
+                    float(x) for x in trace.disk_write_samples
+                ]
+
+            if getattr(trace, "timestamps", None) is not None:
+                timestamps = list(trace.timestamps)
+
+        else:
+            samples = [float(s) for s in trace]
+
+        if vm_id is None:
+            vm_id = "vm_0"
+
+        trace_len = len(samples)
+
+        dur = (
+            duration
+            if duration is not None and duration > 0
+            else trace_len
+        )
+
+        read_demand = (
+            disk_read_demand
+            if disk_read_demand is not None
+            else 0.0
+        )
+
+        write_demand = (
+            disk_write_demand
+            if disk_write_demand is not None
+            else 0.0
+        )
+
+        io_demand = (
+            disk_io_demand
+            if disk_io_demand is not None
+            else 0.0
+        )
+
+        return cls(
+            vm_id=vm_id,
+            cpu_demand=cpu_demand,
+            ram_demand=ram_demand,
+            arrival_time=arrival_time,
+            duration=dur,
+            remaining_duration=dur,
+            cpu_trace=samples,
+            current_sample_index=0,
+            trace_id=trace_id,
+            loop_trace=loop_trace,
+            disk_read_demand=read_demand,
+            disk_write_demand=write_demand,
+            disk_io_demand=io_demand,
+            disk_read_trace=disk_read_samples,
+            disk_write_trace=disk_write_samples,
+            timestamps=timestamps,
+        )
+
+
+class WorkloadGenerator:
+    """Generate deterministic synthetic VM workloads."""
+
+    def __init__(
+        self,
+        seed: int = 42,
+        total_time_steps: int = 100,
+        arrival_rate_lambda: float = 2.0,
+        cpu_options: Optional[List[int]] = None,
+        ram_options: Optional[List[int]] = None,
+        duration_min: int = 5,
+        duration_max: int = 25,
+        disk_options: Optional[List[float]] = None,
+    ):
+        self.seed = seed
+        self.total_time_steps = total_time_steps
+        self.arrival_rate_lambda = arrival_rate_lambda
+        self.cpu_options = cpu_options or [1, 2, 4, 8]
+        self.ram_options = ram_options or [2, 4, 8, 16]
+        self.duration_min = duration_min
+        self.duration_max = duration_max
+        self.disk_options = disk_options
+
+    def generate_workload(self) -> List[VM]:
+        """Generate synthetic VMs across the configured time steps."""
+
+        rng = np.random.default_rng(self.seed)
+        vms: List[VM] = []
+        vm_counter = 0
+
+        for t in range(self.total_time_steps):
+            num_arrivals = rng.poisson(
+                lam=self.arrival_rate_lambda
+            )
+
+            for _ in range(num_arrivals):
+                cpu = int(rng.choice(self.cpu_options))
+                ram = int(rng.choice(self.ram_options))
+
+                duration = int(
+                    rng.integers(
+                        self.duration_min,
+                        self.duration_max + 1
+                    )
+                )
+
+                if self.disk_options:
+                    disk_io = float(rng.choice(self.disk_options))
+                    disk_read = float(round(disk_io * 0.4, 2))
+                    disk_write = float(round(disk_io * 0.6, 2))
+
+                else:
+                    disk_read = float(cpu * 2000.0)
+                    disk_write = float(cpu * 3000.0)
+                    disk_io = disk_read + disk_write
+
+                vm = VM(
+                    vm_id=vm_counter,
+                    cpu_demand=cpu,
+                    ram_demand=ram,
+                    arrival_time=t,
+                    duration=duration,
+                    remaining_duration=duration,
+                    disk_read_demand=disk_read,
+                    disk_write_demand=disk_write,
+                    disk_io_demand=disk_io,
+                )
+
+                vms.append(vm)
+                vm_counter += 1
+
+        return vms
+
+    def generate_schedule_by_step(
+        self,
+        total_time_steps: Optional[int] = None,
+    ) -> Dict[int, List[VM]]:
+        """Generate a mapping of simulation steps to arriving VMs."""
+
+        all_vms = self.generate_workload()
+
+        steps = (
+            total_time_steps
+            if total_time_steps is not None
+            else self.total_time_steps
+        )
+
+        if steps <= 0:
+            raise ValueError(
+                "total_time_steps must be greater than zero."
+            )
+
+        schedule: Dict[int, List[VM]] = {
+            t: [] for t in range(steps)
+        }
+
+        for vm in all_vms:
+            if vm.arrival_time in schedule:
+                schedule[vm.arrival_time].append(vm)
+
+        return schedule
+
+    @staticmethod
+    def reset_schedule(
+        schedule: Dict[int, List[VM]]
+    ) -> Dict[int, List[VM]]:
+        """Reset all VMs in a synthetic workload schedule."""
+
+        for vms in schedule.values():
+            for vm in vms:
+                vm.reset()
+
+        return schedule
+
+
+class TraceWorkloadGenerator:
+    """Generate reproducible workloads from real CPU utilization traces.
+
+    Every input trace is converted into exactly one VM.
+
+    Arrival model:
+        A fixed number of traces must be distributed over a fixed number
+        of simulation steps. Independent Poisson arrivals could leave
+        traces unassigned or require an unrealistic final-step overflow.
+
+        Instead, Poisson-generated weights are used to distribute the
+        fixed number of VMs across the available time steps. A multinomial
+        allocation guarantees that every trace is assigned exactly once.
+
+    This is a fixed-population, Poisson-weighted arrival model, not an
+    unconstrained Poisson arrival process.
+    """
+
+    def __init__(
+        self,
+        traces: List[Union["VMTrace", List[float]]],
+        cpu_options: Optional[List[int]] = None,
+        ram_options: Optional[List[int]] = None,
+        arrival_rate_lambda: float = 2.0,
+        max_arrival_time: int = 50,
+        seed: int = 42,
+    ):
+        self.traces = traces
+        self.cpu_options = cpu_options or [1, 2, 4, 8]
+        self.ram_options = ram_options or [2, 4, 8, 16]
+        self.arrival_rate_lambda = arrival_rate_lambda
+        self.max_arrival_time = max_arrival_time
+        self.seed = seed
+
+        if self.arrival_rate_lambda < 0:
+            raise ValueError(
+                "arrival_rate_lambda cannot be negative."
+            )
+
+    def _generate_arrival_times(
+        self,
+        total_traces: int,
+        total_steps: int,
+        rng: np.random.Generator,
+    ) -> np.ndarray:
+        """Allocate every trace to a valid simulation step."""
+
+        if total_traces == 0:
+            return np.array([], dtype=int)
+
+        if total_steps <= 0:
+            raise ValueError(
+                "The number of simulation steps must be positive."
+            )
+
+        if self.arrival_rate_lambda == 0:
+            # Even distribution when Poisson weighting is disabled.
+            counts = np.full(
+                total_steps,
+                total_traces // total_steps,
+                dtype=int,
+            )
+
+            remainder = total_traces % total_steps
+
+            if remainder > 0:
+                selected_steps = rng.permutation(total_steps)[:remainder]
+                counts[selected_steps] += 1
+
+        else:
+            # Generate a Poisson weight for each valid time step.
+            weights = rng.poisson(
+                lam=self.arrival_rate_lambda,
+                size=total_steps,
+            ).astype(float)
+
+            # Extremely unlikely, but handle the all-zero case safely.
+            if weights.sum() == 0:
+                weights = np.ones(total_steps, dtype=float)
+
+            probabilities = weights / weights.sum()
+
+            # Allocate the fixed population across all time steps.
+            # The sum of counts is always exactly total_traces.
+            counts = rng.multinomial(
+                total_traces,
+                probabilities,
+            )
+
+        arrival_times = np.repeat(
+            np.arange(total_steps, dtype=int),
+            counts,
+        )
+
+        # Shuffle so that trace ordering does not determine arrival order.
+        rng.shuffle(arrival_times)
+
+        return arrival_times
+
+    def generate_workload(
+        self,
+        total_time_steps: Optional[int] = None,
+    ) -> List[VM]:
+        """Create exactly one VM for each input trace."""
+
+        rng = np.random.default_rng(self.seed)
+        vms: List[VM] = []
+
+        total_traces = len(self.traces)
+
+        if total_traces == 0:
+            return vms
+
+        total_steps = (
+            total_time_steps
+            if total_time_steps is not None
+            else self.max_arrival_time
+        )
+
+        if total_steps <= 0:
+            raise ValueError(
+                "total_time_steps must be greater than zero."
+            )
+
+        arrival_times = self._generate_arrival_times(
+            total_traces=total_traces,
+            total_steps=total_steps,
+            rng=rng,
+        )
+
+        for idx, trace in enumerate(self.traces):
+            cpu = int(rng.choice(self.cpu_options))
+            ram = int(rng.choice(self.ram_options))
+
+            vm = VM.from_trace(
+                trace=trace,
+                vm_id=getattr(trace, "vm_id", f"vm_{idx}"),
+                cpu_demand=cpu,
+                ram_demand=ram,
+                arrival_time=int(arrival_times[idx]),
+            )
+
+            vms.append(vm)
+
+        vms.sort(
+            key=lambda vm: (
+                vm.arrival_time,
+                str(vm.vm_id),
+            )
+        )
+
+        if len(vms) != total_traces:
+            raise RuntimeError(
+                "Trace workload generation lost one or more VMs."
+            )
+
+        return vms
+
+    def generate_schedule_by_step(
+        self,
+        total_time_steps: Optional[int] = None,
+    ) -> Dict[int, List[VM]]:
+        """Generate a schedule containing every trace exactly once."""
+
+        steps = (
+            total_time_steps
+            if total_time_steps is not None
+            else self.max_arrival_time
+        )
+
+        if steps <= 0:
+            raise ValueError(
+                "total_time_steps must be greater than zero."
+            )
+
+        all_vms = self.generate_workload(
+            total_time_steps=steps
+        )
+
+        schedule: Dict[int, List[VM]] = {
+            t: [] for t in range(steps)
+        }
+
+        for vm in all_vms:
+            if not 0 <= vm.arrival_time < steps:
+                raise ValueError(
+                    f"VM {vm.vm_id} has invalid arrival time "
+                    f"{vm.arrival_time} for {steps} steps."
+                )
+
+            schedule[vm.arrival_time].append(vm)
+
+        scheduled_count = sum(
+            len(vms) for vms in schedule.values()
+        )
+
+        if scheduled_count != len(self.traces):
+            raise RuntimeError(
+                f"Workload scheduling mismatch: "
+                f"{len(self.traces)} traces loaded, "
+                f"but {scheduled_count} VMs scheduled."
+            )
+
+        return schedule
+
+    @staticmethod
+    def reset_schedule(
+        schedule: Dict[int, List[VM]]
+    ) -> Dict[int, List[VM]]:
+        """Reset all VMs for clean episode re-execution."""
+
+        for vms in schedule.values():
+            for vm in vms:
+                vm.reset()
+
+        return schedule
+"""Tabular Q-Learning placement agent for intelligent VM scheduling.
+
+Implements a tabular reinforcement learning agent for thermal-aware and
+resource-constrained virtual machine (VM) placement in data centers.
+
+State Representation:
+- Incoming VM CPU requirement (discretized).
+- Incoming VM RAM requirement (discretized).
+- Candidate host CPU utilization (discretized).
+- Candidate host RAM utilization (discretized).
+- Candidate host simulated temperature (discretized).
+- Overall data center thermal condition (discretized).
+
+Action Space:
+- Each eligible physical host in the data center constitutes an action.
+- Only hosts satisfying CPU and RAM capacity constraints are eligible.
+
+Q-Learning Update Rule:
+    Q(s, a) <- Q(s, a) + alpha * [r + gamma * max_a' Q(s', a') - Q(s, a)]
+    For terminal transitions:
+    Q(s, a) <- Q(s, a) + alpha * [r - Q(s, a)]
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+import json
+import logging
+from pathlib import Path
+import random
+import shutil
+from typing import Any, Dict, List, Optional, Tuple, Union
+
+from src.placement.base import BasePlacementStrategy
+from src.datacenter import DataCenter, Host
+from src.workload import VM
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class StateDiscretizerConfig:
+    """Configurable bin thresholds for continuous state discretization.
+
+    Attributes:
+        vm_cpu_thresholds: Thresholds partitioning VM CPU demand (default: (2.0, 4.0)).
+            <= 2 -> 'SMALL', <= 4 -> 'MEDIUM', > 4 -> 'LARGE'.
+        vm_ram_thresholds: Thresholds partitioning VM RAM demand in GB (default: (4.0, 16.0)).
+            <= 4 -> 'SMALL', <= 16 -> 'MEDIUM', > 16 -> 'LARGE'.
+        host_cpu_thresholds: Thresholds partitioning host CPU utilization ratio in [0, 1] (default: (0.40, 0.70)).
+            < 0.40 -> 'LOW', < 0.70 -> 'MEDIUM', >= 0.70 -> 'HIGH'.
+        host_ram_thresholds: Thresholds partitioning host RAM utilization ratio in [0, 1] (default: (0.40, 0.70)).
+            < 0.40 -> 'LOW', < 0.70 -> 'MEDIUM', >= 0.70 -> 'HIGH'.
+        host_disk_thresholds: Thresholds partitioning host disk utilization ratio in [0, 1] (default: (0.40, 0.70)).
+            < 0.40 -> 'LOW', < 0.70 -> 'MEDIUM', >= 0.70 -> 'HIGH'.
+        host_temp_thresholds: Thresholds partitioning host temperature in Â°C (default: (55.0, 65.0, 75.0)).
+            < 55.0 -> 'COOL', < 65.0 -> 'NORMAL', < 75.0 -> 'WARM', >= 75.0 -> 'HOT'.
+        hotspot_threshold_c: Temperature threshold defining critical hotspots in Â°C (default: 75.0).
+        warm_threshold_c: Temperature threshold defining warm state in Â°C (default: 65.0).
+    """
+    vm_cpu_thresholds: Tuple[float, float] = (2.0, 4.0)
+    vm_ram_thresholds: Tuple[float, float] = (4.0, 16.0)
+    vm_disk_thresholds: Tuple[float, float] = (1000.0, 10000.0)
+    host_cpu_thresholds: Tuple[float, float] = (0.40, 0.70)
+    host_ram_thresholds: Tuple[float, float] = (0.40, 0.70)
+    host_disk_thresholds: Tuple[float, float] = (0.40, 0.70)
+    host_temp_thresholds: Tuple[float, float, float] = (55.0, 65.0, 75.0)
+    hotspot_threshold_c: float = 75.0
+    warm_threshold_c: float = 65.0
+
+
+class QTable(dict):
+    """Sparse dictionary-based Q-table for state-action values.
+
+    Defaults unseen state-action pairs to Q-value 0.0. Supports normalized
+    lookup for Host instances and host identifier keys.
+    """
+
+    def __missing__(self, key: Any) -> float:
+        return 0.0
+
+    def __getitem__(self, key: Any) -> float:
+        norm_key = self._normalize_key(key)
+        if norm_key in self:
+            return super().__getitem__(norm_key)
+        return 0.0
+
+    def __setitem__(self, key: Any, value: float) -> None:
+        norm_key = self._normalize_key(key)
+        super().__setitem__(norm_key, float(value))
+
+    def get(self, key: Any, default: float = 0.0) -> float:
+        norm_key = self._normalize_key(key)
+        return super().get(norm_key, default)
+
+    @staticmethod
+    def _normalize_key(key: Any) -> Any:
+        if isinstance(key, tuple) and len(key) == 2:
+            state, action = key
+            action_id = action.host_id if hasattr(action, "host_id") else action
+            return (state, action_id)
+        return key
+
+
+class QLearningPlacementAgent(BasePlacementStrategy):
+    """Tabular Q-Learning agent for intelligent, thermal-aware VM placement."""
+
+    REJECT_ACTION = "REJECT"
+    CHECKPOINT_VERSION = "2.0"
+    ACTION_SPACE_SPEC = "eligible_hosts_plus_reject"
+
+    @staticmethod
+    def state_schema_for_features(feature_set: str) -> Tuple[str, ...]:
+        """Returns the ordered field names defining the state tuple for a feature set."""
+        if feature_set == "cpu_ram":
+            return (
+                "vm_cpu",
+                "vm_ram",
+                "host_cpu",
+                "host_ram",
+                "host_temp",
+                "dc_thermal",
+            )
+        return (
+            "vm_cpu",
+            "vm_ram",
+            "vm_disk",
+            "host_cpu",
+            "host_ram",
+            "host_disk",
+            "host_temp",
+            "dc_thermal",
+        )
+
+    def get_state_schema(self, feature_set: Optional[str] = None) -> Tuple[str, ...]:
+        """Returns the ordered state feature schema for this agent."""
+        fs = feature_set if feature_set is not None else self.feature_set
+        return self.state_schema_for_features(fs)
+
+    def get_state_dim(self, feature_set: Optional[str] = None) -> int:
+        """Returns expected state tuple length for this agent."""
+        return len(self.get_state_schema(feature_set))
+
+    def __init__(
+        self,
+        learning_rate: float = 0.1,
+        discount_factor: float = 0.95,
+        epsilon: float = 1.0,
+        min_epsilon: float = 0.05,
+        epsilon_decay: float = 0.995,
+        seed: Optional[int] = None,
+        state_config: Optional[StateDiscretizerConfig] = None,
+        name: str = "Q-Learning",
+        feature_set: str = "cpu_ram",
+    ):
+        """Initializes the Q-Learning placement agent with hyperparameters.
+
+        Args:
+            learning_rate: Step size alpha in [0, 1] for value updates (default: 0.1).
+            discount_factor: Discount factor gamma in [0, 1] for future rewards (default: 0.95).
+            epsilon: Initial exploration rate epsilon in [0, 1] (default: 1.0).
+            min_epsilon: Lower bound for epsilon after decay (default: 0.05).
+            epsilon_decay: Multiplicative decay factor applied per decay step (default: 0.995).
+            seed: Optional integer seed for pseudo-random number generation.
+            state_config: Optional discretization thresholds configuration.
+            name: Human-readable name for placement strategy reports (default: 'Q-Learning').
+            feature_set: Resource feature set ('cpu_ram', 'cpu_ram_disk', etc.; default: 'cpu_ram').
+        """
+        super().__init__(name=name)
+        self.learning_rate = learning_rate
+        self.discount_factor = discount_factor
+        self.epsilon = epsilon
+        self.min_epsilon = min_epsilon
+        self.epsilon_decay = epsilon_decay
+        self.seed = seed
+        self.rng = random.Random(seed)
+        self.state_config = state_config or StateDiscretizerConfig()
+        self.q_table: QTable = QTable()
+        self.feature_set = feature_set
+
+    # -------------------------------------------------------------------------
+    # 1. State Discretization
+    # -------------------------------------------------------------------------
+
+    def discretize_state(
+        self,
+        vm: Optional[Union[VM, int, float]] = None,
+        host: Optional[Union[Host, float]] = None,
+        datacenter: Optional[DataCenter] = None,
+        *,
+        vm_cpu: Optional[float] = None,
+        vm_ram: Optional[float] = None,
+        vm_disk: Optional[float] = None,
+        host_cpu: Optional[float] = None,
+        host_ram: Optional[float] = None,
+        host_disk: Optional[float] = None,
+        host_temp: Optional[float] = None,
+        dc_thermal: Optional[str] = None,
+        feature_set: Optional[str] = None,
+    ) -> Tuple:
+        """Discretizes continuous placement features into categorical state bins.
+
+        Accepts either entity objects (VM, Host, DataCenter) or explicit numeric values.
+
+        Features for 'cpu_ram' (6-tuple):
+            (vm_cpu, vm_ram, host_cpu, host_ram, host_temp, dc_thermal)
+
+        Features for disk-enabled modes (8-tuple):
+            (vm_cpu, vm_ram, vm_disk, host_cpu, host_ram, host_disk, host_temp, dc_thermal)
+        """
+        cfg = self.state_config
+        active_fs = feature_set if feature_set is not None else self.feature_set
+
+        # 1. Extract VM CPU requirement
+        if vm_cpu is None:
+            if isinstance(vm, VM):
+                vm_cpu = float(vm.cpu_demand)
+            elif isinstance(vm, (int, float)):
+                vm_cpu = float(vm)
+            else:
+                vm_cpu = 0.0
+
+        if vm_cpu <= cfg.vm_cpu_thresholds[0]:
+            bin_vm_cpu = "SMALL"
+        elif vm_cpu <= cfg.vm_cpu_thresholds[1]:
+            bin_vm_cpu = "MEDIUM"
+        else:
+            bin_vm_cpu = "LARGE"
+
+        # 2. Extract VM RAM requirement
+        if vm_ram is None:
+            if isinstance(vm, VM):
+                vm_ram = float(vm.ram_demand)
+            elif isinstance(vm, (int, float)):
+                vm_ram = float(vm)
+            else:
+                vm_ram = 0.0
+
+        if vm_ram <= cfg.vm_ram_thresholds[0]:
+            bin_vm_ram = "SMALL"
+        elif vm_ram <= cfg.vm_ram_thresholds[1]:
+            bin_vm_ram = "MEDIUM"
+        else:
+            bin_vm_ram = "LARGE"
+
+        # 3. Extract Candidate Host CPU utilization
+        if host_cpu is None:
+            if isinstance(host, Host):
+                host_cpu = float(host.cpu_utilization)
+            elif isinstance(host, (int, float)):
+                host_cpu = float(host)
+            else:
+                host_cpu = 0.0
+
+        if host_cpu < cfg.host_cpu_thresholds[0]:
+            bin_host_cpu = "LOW"
+        elif host_cpu < cfg.host_cpu_thresholds[1]:
+            bin_host_cpu = "MEDIUM"
+        else:
+            bin_host_cpu = "HIGH"
+
+        # 4. Extract Candidate Host RAM utilization
+        if host_ram is None:
+            if isinstance(host, Host):
+                host_ram = float(host.ram_utilization)
+            elif isinstance(host, (int, float)):
+                host_ram = float(host)
+            else:
+                host_ram = 0.0
+
+        if host_ram < cfg.host_ram_thresholds[0]:
+            bin_host_ram = "LOW"
+        elif host_ram < cfg.host_ram_thresholds[1]:
+            bin_host_ram = "MEDIUM"
+        else:
+            bin_host_ram = "HIGH"
+
+        # 5. Extract Candidate Host Temperature (4 bins: COOL, NORMAL, WARM, HOT)
+        if host_temp is None:
+            if isinstance(host, Host):
+                host_temp = float(host.simulated_temperature_c)
+            elif isinstance(host, (int, float)):
+                host_temp = float(host)
+            else:
+                host_temp = 25.0
+
+        if host_temp < cfg.host_temp_thresholds[0]:
+            bin_host_temp = "COOL"
+        elif host_temp < cfg.host_temp_thresholds[1]:
+            bin_host_temp = "NORMAL"
+        elif host_temp < cfg.host_temp_thresholds[2]:
+            bin_host_temp = "WARM"
+        else:
+            bin_host_temp = "HOT"
+
+        # 6. Extract Overall Datacenter Thermal Condition (3 bins: COOL, MODERATE, CRITICAL)
+        if dc_thermal is not None:
+            bin_dc_thermal = str(dc_thermal)
+        elif datacenter is not None and datacenter.hosts:
+            host_temps = [h.simulated_temperature_c for h in datacenter.hosts]
+            max_t = max(host_temps) if host_temps else 25.0
+
+            if max_t >= cfg.hotspot_threshold_c:
+                bin_dc_thermal = "CRITICAL"
+            elif max_t >= cfg.warm_threshold_c:
+                bin_dc_thermal = "MODERATE"
+            else:
+                bin_dc_thermal = "COOL"
+        else:
+            bin_dc_thermal = "COOL"
+
+        if active_fs == "cpu_ram":
+            return (bin_vm_cpu, bin_vm_ram, bin_host_cpu, bin_host_ram, bin_host_temp, bin_dc_thermal)
+
+        # 7. Extract Incoming VM Disk demand for disk-aware features
+        if vm_disk is None:
+            if isinstance(vm, VM):
+                if active_fs == "cpu_ram_disk_read":
+                    vm_disk = float(getattr(vm, "disk_read_demand", 0.0))
+                elif active_fs == "cpu_ram_disk_write":
+                    vm_disk = float(getattr(vm, "disk_write_demand", 0.0))
+                else:
+                    vm_disk = float(getattr(vm, "disk_io_demand", 0.0))
+            else:
+                vm_disk = 0.0
+
+        if vm_disk <= cfg.vm_disk_thresholds[0]:
+            bin_vm_disk = "SMALL"
+        elif vm_disk <= cfg.vm_disk_thresholds[1]:
+            bin_vm_disk = "MEDIUM"
+        else:
+            bin_vm_disk = "LARGE"
+
+        # 8. Extract Candidate Host Disk utilization for disk-aware features
+        if host_disk is None:
+            if isinstance(host, Host):
+                if active_fs == "cpu_ram_disk_read":
+                    host_disk = float(host.disk_read_utilization)
+                elif active_fs == "cpu_ram_disk_write":
+                    host_disk = float(host.disk_write_utilization)
+                else:
+                    host_disk = float(host.disk_io_utilization)
+            elif isinstance(host, (int, float)):
+                host_disk = float(host)
+            else:
+                host_disk = 0.0
+
+        host_disk = min(1.0, max(0.0, float(host_disk)))
+        if host_disk < cfg.host_disk_thresholds[0]:
+            bin_host_disk = "LOW"
+        elif host_disk < cfg.host_disk_thresholds[1]:
+            bin_host_disk = "MEDIUM"
+        else:
+            bin_host_disk = "HIGH"
+
+        return (
+            bin_vm_cpu,
+            bin_vm_ram,
+            bin_vm_disk,
+            bin_host_cpu,
+            bin_host_ram,
+            bin_host_disk,
+            bin_host_temp,
+            bin_dc_thermal,
+        )
+
+    # -------------------------------------------------------------------------
+    # 2. Eligible-Host Identification
+    # -------------------------------------------------------------------------
+
+    def get_eligible_hosts(self, vm: VM, datacenter: DataCenter) -> List[Host]:
+        """Identifies physical hosts with sufficient capacity across enabled resources.
+
+        Args:
+            vm: Virtual Machine requesting placement.
+            datacenter: Physical data center topology and allocation state.
+
+        Returns:
+            List of Host instances capable of accommodating the VM.
+        """
+        return [
+            host for host in datacenter.hosts
+            if host.can_accommodate(vm, feature_set=self.feature_set)
+        ]
+
+    def discretize_rejection_state(
+        self,
+        vm: VM,
+        datacenter: Optional[DataCenter] = None,
+    ) -> Tuple:
+        """Builds a discretized state tuple representing a rejection decision context."""
+        if datacenter is not None and datacenter.hosts:
+            n_hosts = len(datacenter.hosts)
+            avg_cpu = sum(h.cpu_utilization for h in datacenter.hosts) / n_hosts
+            avg_ram = sum(h.ram_utilization for h in datacenter.hosts) / n_hosts
+            avg_temp = sum(h.simulated_temperature_c for h in datacenter.hosts) / n_hosts
+            if self.feature_set == "cpu_ram_disk_read":
+                avg_disk = sum(h.disk_read_utilization for h in datacenter.hosts) / n_hosts
+            elif self.feature_set == "cpu_ram_disk_write":
+                avg_disk = sum(h.disk_write_utilization for h in datacenter.hosts) / n_hosts
+            else:
+                avg_disk = sum(h.disk_io_utilization for h in datacenter.hosts) / n_hosts
+        else:
+            avg_cpu = 0.0
+            avg_ram = 0.0
+            avg_disk = 0.0
+            avg_temp = 25.0
+
+        return self.discretize_state(
+            vm=vm,
+            datacenter=datacenter,
+            host_cpu=avg_cpu,
+            host_ram=avg_ram,
+            host_disk=avg_disk,
+            host_temp=avg_temp,
+        )
+
+    def build_next_state_actions(
+        self,
+        vm: VM,
+        datacenter: DataCenter,
+    ) -> Tuple[Dict[Any, Tuple], List[Any]]:
+        """Builds per-action next states and feasible next actions for an arriving VM."""
+        eligible_hosts = self.get_eligible_hosts(vm, datacenter)
+        if eligible_hosts:
+            next_states = {
+                h.host_id: self.discretize_state(vm, h, datacenter)
+                for h in eligible_hosts
+            }
+            return next_states, [h.host_id for h in eligible_hosts]
+
+        rej_state = self.discretize_rejection_state(vm, datacenter)
+        return {self.REJECT_ACTION: rej_state}, [self.REJECT_ACTION]
+
+    # -------------------------------------------------------------------------
+    # 3. Q-Value Lookup & Modification
+    # -------------------------------------------------------------------------
+
+    def get_q_value(self, state: Any, action: Any) -> float:
+        """Retrieves the Q-value for a state-action pair, defaulting to 0.0 for unseen pairs.
+
+        Args:
+            state: Discretized state representation.
+            action: Selected action (e.g. host_id string or Host instance).
+
+        Returns:
+            Current numeric Q-value Q(s, a).
+        """
+        action_key = action.host_id if hasattr(action, "host_id") else action
+        return self.q_table[(state, action_key)]
+
+    def set_q_value(self, state: Any, action: Any, value: float) -> None:
+        """Sets the Q-value for a state-action pair.
+
+        Args:
+            state: Discretized state representation.
+            action: Action identifier or Host instance.
+            value: New numeric Q-value to store.
+        """
+        action_key = action.host_id if hasattr(action, "host_id") else action
+        self.q_table[(state, action_key)] = float(value)
+
+    # -------------------------------------------------------------------------
+    # 4. Action Selection (Epsilon-Greedy Policy)
+    # -------------------------------------------------------------------------
+
+    def select_action(self, state: Any, eligible_actions: List[Any]) -> Optional[Any]:
+        """Selects an action from candidate eligible actions using epsilon-greedy policy.
+
+        Args:
+            state: Discretized state representation.
+            eligible_actions: List of valid candidate actions (e.g. host IDs).
+
+        Returns:
+            Selected action, or None if eligible_actions is empty.
+        """
+        if not eligible_actions:
+            return None
+
+        # Exploration: choose random eligible action
+        if self.rng.random() < self.epsilon:
+            return self.rng.choice(eligible_actions)
+
+        # Exploitation (greedy): choose eligible action with highest Q-value
+        best_action = eligible_actions[0]
+        best_q = self.get_q_value(state, best_action)
+
+        for action in eligible_actions[1:]:
+            q = self.get_q_value(state, action)
+            if q > best_q:
+                best_q = q
+                best_action = action
+
+        return best_action
+
+    def select_host(self, vm: VM, datacenter: DataCenter) -> Optional[Host]:
+        """Selects a host machine for VM placement under capacity constraints.
+
+        Implements BasePlacementStrategy.select_host(). Considers only eligible hosts
+        satisfying both CPU and RAM capacity. Uses epsilon-greedy policy.
+
+        Args:
+            vm: Virtual Machine requesting placement.
+            datacenter: Current state of the data center.
+
+        Returns:
+            The selected Host instance if capacity allows, or None if rejected.
+        """
+        eligible_hosts = self.get_eligible_hosts(vm, datacenter)
+        if not eligible_hosts:
+            return None
+
+        # Exploration: pick a random eligible host
+        if self.rng.random() < self.epsilon:
+            return self.rng.choice(eligible_hosts)
+
+        # Exploitation (greedy): select eligible host with the highest Q-value
+       # Exploitation with seeded random tie-breaking
+        best_q = float("-inf")
+        best_hosts = []
+
+        for host in eligible_hosts:
+            state_host = self.discretize_state(
+                vm, host, datacenter
+            )
+
+            q = self.get_q_value(
+                state_host, host.host_id
+            )
+
+            if q > best_q:
+                best_q = q
+                best_hosts = [host]
+
+            elif q == best_q:
+                best_hosts.append(host)
+
+        return self.rng.choice(best_hosts)
+
+    # -------------------------------------------------------------------------
+    # 5. Q-Learning Update
+    # -------------------------------------------------------------------------
+
+    def update(
+        self,
+        state: Any,
+        action: Any,
+        reward: float,
+        next_state: Optional[Any] = None,
+        terminal: bool = False,
+        next_eligible_actions: Optional[List[Any]] = None,
+    ) -> float:
+        """Executes standard tabular Q-learning Bellman update:
+
+            Q(s, a) <- Q(s, a) + alpha * [r + gamma * max_a' Q(s', a') - Q(s, a)]
+
+        For terminal transitions (or when next_state is None), the future Q term
+        is not included:
+            Q(s, a) <- Q(s, a) + alpha * [r - Q(s, a)]
+
+        Args:
+            state: Current state s.
+            action: Selected action a.
+            reward: Immediate scalar reward r received.
+            next_state: Resulting state s' (optional).
+            terminal: Whether this transition leads to a terminal state (default: False).
+            next_eligible_actions: Optional list of candidate actions available in s'.
+
+        Returns:
+            The updated Q-value Q(s, a).
+        """
+        action_key = action.host_id if hasattr(action, "host_id") else action
+        current_q = self.get_q_value(state, action_key)
+
+        if terminal or next_state is None:
+            max_future_q = 0.0
+        elif next_eligible_actions is not None:
+            if len(next_eligible_actions) > 0:
+                if isinstance(next_state, dict):
+                    future_qs = []
+                    for a_next in next_eligible_actions:
+                        a_key = a_next.host_id if hasattr(a_next, "host_id") else a_next
+                        if a_key in next_state:
+                            future_qs.append(self.get_q_value(next_state[a_key], a_key))
+                    max_future_q = max(future_qs) if future_qs else 0.0
+                else:
+                    max_future_q = max(
+                        self.get_q_value(next_state, a_next)
+                        for a_next in next_eligible_actions
+                    )
+            else:
+                max_future_q = 0.0
+        else:
+            if isinstance(next_state, dict):
+                future_qs = [
+                    self.get_q_value(s_a, a_k)
+                    for a_k, s_a in next_state.items()
+                ]
+                max_future_q = max(future_qs) if future_qs else 0.0
+            else:
+                # Query known actions in Q-table for next_state
+                known_qs = [
+                    val for (s_k, _), val in self.q_table.items()
+                    if s_k == next_state
+                ]
+                max_future_q = max(known_qs) if known_qs else 0.0
+
+        td_target = reward + (0.0 if terminal else self.discount_factor * max_future_q)
+        td_error = td_target - current_q
+        new_q = current_q + self.learning_rate * td_error
+
+        self.set_q_value(state, action_key, new_q)
+        return new_q
+
+    def train_step(
+        self,
+        state: Any,
+        action: Any,
+        reward: float,
+        next_state: Optional[Any] = None,
+        done: bool = False,
+        next_actions: Optional[List[Any]] = None,
+    ) -> float:
+        """Executes a training step. Alias for update() preserving interface compatibility."""
+        return self.update(
+            state=state,
+            action=action,
+            reward=reward,
+            next_state=next_state,
+            terminal=done,
+            next_eligible_actions=next_actions,
+        )
+
+    # -------------------------------------------------------------------------
+    # 6. Exploration Decay & Maintenance
+    # -------------------------------------------------------------------------
+
+    def decay_epsilon(self) -> float:
+        """Decays exploration parameter epsilon down to min_epsilon.
+
+        Equation:
+            epsilon <- max(min_epsilon, epsilon * epsilon_decay)
+
+        Returns:
+            The new epsilon value.
+        """
+        self.epsilon = max(self.min_epsilon, self.epsilon * self.epsilon_decay)
+        return self.epsilon
+
+    def reset_q_table(self) -> None:
+        """Clears all stored entries in the Q-table."""
+        self.q_table.clear()
+
+    # -------------------------------------------------------------------------
+    # 7. Model Persistence (Save / Load)
+    # -------------------------------------------------------------------------
+
+    # @flows QLearningPlacementAgent -> FileSystem via JSON -- "Saves trained Q-table and metadata to disk"
+    # @handles model_weights on QLearningPlacementAgent -- "Serializes discrete state-action Q-table safely"
+    def save(
+        self,
+        file_path: Union[str, Path],
+        metadata: Optional[Dict[str, Any]] = None,
+        backup_existing: bool = True,
+    ) -> Optional[Path]:
+        """Saves the trained Q-table, state/action schema, and hyperparameters to JSON.
+
+        If ``file_path`` already exists and ``backup_existing`` is True, copies the
+        prior checkpoint to a timestamped backup file before writing the new one.
+
+        Args:
+            file_path: Output file path (e.g. 'models/qlearning/q_table.json').
+            metadata: Optional additional training metadata or context dict.
+            backup_existing: Whether to create a timestamped backup before overwriting.
+
+        Returns:
+            Path to the backup file if one was created, otherwise None.
+        """
+        path = Path(file_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        backup_path: Optional[Path] = None
+        if backup_existing and path.exists():
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            backup_path = path.parent / f"{path.stem}_backup_{ts}{path.suffix}"
+            shutil.copy2(path, backup_path)
+
+        # Serialize Q-table non-zero entries
+        entries = []
+        for (state, action), q_val in sorted(self.q_table.items(), key=lambda item: (str(item[0][0]), str(item[0][1]))):
+            if abs(q_val) > 1e-9:
+                entries.append({
+                    "state": list(state),
+                    "action": str(action),
+                    "q_value": float(q_val),
+                })
+
+        cfg = self.state_config
+        state_cfg_dict = {
+            "vm_cpu_thresholds": list(cfg.vm_cpu_thresholds),
+            "vm_ram_thresholds": list(cfg.vm_ram_thresholds),
+            "vm_disk_thresholds": list(cfg.vm_disk_thresholds),
+            "host_cpu_thresholds": list(cfg.host_cpu_thresholds),
+            "host_ram_thresholds": list(cfg.host_ram_thresholds),
+            "host_disk_thresholds": list(cfg.host_disk_thresholds),
+            "host_temp_thresholds": list(cfg.host_temp_thresholds),
+            "hotspot_threshold_c": float(cfg.hotspot_threshold_c),
+            "warm_threshold_c": float(cfg.warm_threshold_c),
+        }
+
+        hyperparameters = {
+            "learning_rate": float(self.learning_rate),
+            "discount_factor": float(self.discount_factor),
+            "epsilon": float(self.epsilon),
+            "min_epsilon": float(self.min_epsilon),
+            "epsilon_decay": float(self.epsilon_decay),
+            "seed": self.seed,
+        }
+
+        state_schema = list(self.get_state_schema())
+        payload = {
+            "version": self.CHECKPOINT_VERSION,
+            "algorithm": "Q-Learning",
+            "feature_set": self.feature_set,
+            "state_dim": len(state_schema),
+            "state_schema": state_schema,
+            "action_space": self.ACTION_SPACE_SPEC,
+            "hyperparameters": hyperparameters,
+            "state_config": state_cfg_dict,
+            "training_metadata": metadata or {},
+            "num_entries": len(entries),
+            "entries": entries,
+        }
+
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+
+        return backup_path
+
+    @classmethod
+    def _validate_checkpoint_payload(
+        cls,
+        payload: Any,
+        file_path: Union[str, Path],
+        expected_feature_set: str,
+        expected_state_config: StateDiscretizerConfig,
+    ) -> None:
+        """Validates checkpoint schema version, state/action representation, and thresholds."""
+        if not isinstance(payload, dict) or "entries" not in payload or not isinstance(payload["entries"], list):
+            raise ValueError(f"Invalid Q-table model file format in '{file_path}'. Missing 'entries' list.")
+
+        saved_version = str(payload.get("version", ""))
+        if saved_version != cls.CHECKPOINT_VERSION:
+            raise ValueError(
+                f"Incompatible checkpoint schema version in '{file_path}': "
+                f"saved='{saved_version or 'missing'}', expected='{cls.CHECKPOINT_VERSION}'"
+            )
+
+        saved_features = payload.get("feature_set", "cpu_ram")
+        if saved_features != expected_feature_set:
+            raise ValueError(
+                f"Incompatible feature set in '{file_path}': "
+                f"saved='{saved_features}', agent='{expected_feature_set}'"
+            )
+
+        expected_schema = cls.state_schema_for_features(expected_feature_set)
+        expected_dim = len(expected_schema)
+
+        if "state_dim" in payload and int(payload["state_dim"]) != expected_dim:
+            raise ValueError(
+                f"Incompatible state dimension in '{file_path}': "
+                f"saved={payload['state_dim']}, expected={expected_dim}"
+            )
+        if "state_schema" in payload and tuple(payload["state_schema"]) != expected_schema:
+            raise ValueError(
+                f"Incompatible state schema in '{file_path}': "
+                f"saved={payload['state_schema']}, expected={list(expected_schema)}"
+            )
+        if "action_space" in payload and payload["action_space"] != cls.ACTION_SPACE_SPEC:
+            raise ValueError(
+                f"Incompatible action space in '{file_path}': "
+                f"saved='{payload['action_space']}', expected='{cls.ACTION_SPACE_SPEC}'"
+            )
+
+        if "state_config" in payload:
+            saved_sc = payload["state_config"]
+            cfg = expected_state_config
+            mismatches = []
+            if tuple(saved_sc.get("vm_cpu_thresholds", [])) != tuple(cfg.vm_cpu_thresholds):
+                mismatches.append(
+                    f"vm_cpu_thresholds (saved: {saved_sc.get('vm_cpu_thresholds')}, current: {cfg.vm_cpu_thresholds})"
+                )
+            if tuple(saved_sc.get("vm_ram_thresholds", [])) != tuple(cfg.vm_ram_thresholds):
+                mismatches.append(
+                    f"vm_ram_thresholds (saved: {saved_sc.get('vm_ram_thresholds')}, current: {cfg.vm_ram_thresholds})"
+                )
+            if expected_feature_set != "cpu_ram":
+                if tuple(saved_sc.get("vm_disk_thresholds", [])) != tuple(cfg.vm_disk_thresholds):
+                    mismatches.append(
+                        f"vm_disk_thresholds (saved: {saved_sc.get('vm_disk_thresholds')}, current: {cfg.vm_disk_thresholds})"
+                    )
+                if tuple(saved_sc.get("host_disk_thresholds", [])) != tuple(cfg.host_disk_thresholds):
+                    mismatches.append(
+                        f"host_disk_thresholds (saved: {saved_sc.get('host_disk_thresholds')}, current: {cfg.host_disk_thresholds})"
+                    )
+            if tuple(saved_sc.get("host_cpu_thresholds", [])) != tuple(cfg.host_cpu_thresholds):
+                mismatches.append(
+                    f"host_cpu_thresholds (saved: {saved_sc.get('host_cpu_thresholds')}, current: {cfg.host_cpu_thresholds})"
+                )
+            if tuple(saved_sc.get("host_ram_thresholds", [])) != tuple(cfg.host_ram_thresholds):
+                mismatches.append(
+                    f"host_ram_thresholds (saved: {saved_sc.get('host_ram_thresholds')}, current: {cfg.host_ram_thresholds})"
+                )
+            if tuple(saved_sc.get("host_temp_thresholds", [])) != tuple(cfg.host_temp_thresholds):
+                mismatches.append(
+                    f"host_temp_thresholds (saved: {saved_sc.get('host_temp_thresholds')}, current: {cfg.host_temp_thresholds})"
+                )
+            if float(saved_sc.get("hotspot_threshold_c", -1)) != float(cfg.hotspot_threshold_c):
+                mismatches.append(
+                    f"hotspot_threshold_c (saved: {saved_sc.get('hotspot_threshold_c')}, current: {cfg.hotspot_threshold_c})"
+                )
+
+            if mismatches:
+                raise ValueError(
+                    f"Incompatible state configuration in '{file_path}':\n  " + "\n  ".join(mismatches)
+                )
+
+        for idx, entry in enumerate(payload["entries"]):
+            if not isinstance(entry, dict) or "state" not in entry or "action" not in entry or "q_value" not in entry:
+                raise ValueError(f"Malformed Q-table entry at index {idx} in '{file_path}'.")
+            if not isinstance(entry["state"], (list, tuple)) or len(entry["state"]) != expected_dim:
+                raise ValueError(
+                    f"Incompatible Q-table entry state length at index {idx} in '{file_path}': "
+                    f"got {len(entry['state']) if isinstance(entry['state'], (list, tuple)) else 'invalid'}, expected {expected_dim}."
+                )
+
+    # @flows FileSystem -> QLearningPlacementAgent via JSON -- "Loads trained Q-table and validates schema"
+    # @handles model_weights on QLearningPlacementAgent -- "Deserializes discrete state-action Q-table safely"
+    # @validates #qtable-schema for QLearningPlacementAgent -- "Validates state configuration thresholds before deserialization"
+    def load(
+        self,
+        file_path: Union[str, Path],
+        validate_config: bool = True,
+        restore_hyperparameters: bool = False,
+    ) -> None:
+        """Loads a saved Q-table from a JSON checkpoint into this agent.
+
+        Args:
+            file_path: Path to the JSON model file.
+            validate_config: If True, validates schema version, state/action metadata,
+                discretization thresholds, and entry dimensions before loading.
+            restore_hyperparameters: If True, restores learning_rate, discount_factor,
+                epsilon, min_epsilon, epsilon_decay, and seed from the checkpoint.
+
+        Raises:
+            FileNotFoundError: If the specified model file does not exist.
+            ValueError: If the file format is invalid or checkpoint metadata is incompatible.
+        """
+        path = Path(file_path)
+        if not path.exists():
+            raise FileNotFoundError(f"Q-table model file not found: '{file_path}'")
+
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+
+        if not isinstance(payload, dict) or "entries" not in payload or not isinstance(payload["entries"], list):
+            raise ValueError(f"Invalid Q-table model file format in '{file_path}'. Missing 'entries'.")
+
+        if validate_config:
+            self._validate_checkpoint_payload(
+                payload=payload,
+                file_path=file_path,
+                expected_feature_set=self.feature_set,
+                expected_state_config=self.state_config,
+            )
+
+        if restore_hyperparameters and "hyperparameters" in payload:
+            hp = payload["hyperparameters"]
+            self.learning_rate = hp.get("learning_rate", self.learning_rate)
+            self.discount_factor = hp.get("discount_factor", self.discount_factor)
+            self.epsilon = hp.get("epsilon", self.epsilon)
+            self.min_epsilon = hp.get("min_epsilon", self.min_epsilon)
+            self.epsilon_decay = hp.get("epsilon_decay", self.epsilon_decay)
+            if "seed" in hp:
+                self.seed = hp["seed"]
+                if self.seed is not None:
+                    self.rng = random.Random(self.seed)
+
+        self.q_table.clear()
+        for entry in payload["entries"]:
+            state = tuple(entry["state"])
+            action = entry["action"]
+            q_val = float(entry["q_value"])
+            self.q_table[(state, action)] = q_val
+
+    @classmethod
+    def load_from_file(
+        cls,
+        file_path: Union[str, Path],
+        validate_config: bool = True,
+        feature_set: Optional[str] = None,
+    ) -> "QLearningPlacementAgent":
+        """Instantiates a new QLearningPlacementAgent directly from a saved JSON checkpoint.
+
+        Args:
+            file_path: Path to the JSON model file.
+            validate_config: If True, enforces checkpoint schema and state compatibility.
+            feature_set: Optional expected feature set for compatibility check.
+
+        Returns:
+            Configured QLearningPlacementAgent instance with loaded Q-table and hyperparameters.
+        """
+        path = Path(file_path)
+        if not path.exists():
+            raise FileNotFoundError(f"Q-table model file not found: '{file_path}'")
+
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+
+        if not isinstance(payload, dict) or "entries" not in payload:
+            raise ValueError(f"Invalid Q-table model file format in '{file_path}'. Missing 'entries'.")
+
+        saved_features = payload.get("feature_set", "cpu_ram")
+        expected_fs = feature_set if feature_set is not None else saved_features
+
+        sc = payload.get("state_config", {})
+        state_cfg = StateDiscretizerConfig(
+            vm_cpu_thresholds=tuple(sc.get("vm_cpu_thresholds", (2.0, 4.0))),
+            vm_ram_thresholds=tuple(sc.get("vm_ram_thresholds", (4.0, 16.0))),
+            vm_disk_thresholds=tuple(sc.get("vm_disk_thresholds", (1000.0, 10000.0))),
+            host_cpu_thresholds=tuple(sc.get("host_cpu_thresholds", (0.40, 0.70))),
+            host_ram_thresholds=tuple(sc.get("host_ram_thresholds", (0.40, 0.70))),
+            host_disk_thresholds=tuple(sc.get("host_disk_thresholds", (0.40, 0.70))),
+            host_temp_thresholds=tuple(sc.get("host_temp_thresholds", (55.0, 65.0, 75.0))),
+            hotspot_threshold_c=float(sc.get("hotspot_threshold_c", 75.0)),
+            warm_threshold_c=float(sc.get("warm_threshold_c", 65.0)),
+        )
+
+        if validate_config:
+            cls._validate_checkpoint_payload(
+                payload=payload,
+                file_path=file_path,
+                expected_feature_set=expected_fs,
+                expected_state_config=state_cfg,
+            )
+
+        hp = payload.get("hyperparameters", {})
+        agent = cls(
+            learning_rate=hp.get("learning_rate", 0.1),
+            discount_factor=hp.get("discount_factor", 0.95),
+            epsilon=hp.get("epsilon", 1.0),
+            min_epsilon=hp.get("min_epsilon", 0.05),
+            epsilon_decay=hp.get("epsilon_decay", 0.995),
+            seed=hp.get("seed", None),
+            state_config=state_cfg,
+            feature_set=saved_features,
+        )
+
+        agent.q_table.clear()
+        for entry in payload.get("entries", []):
+            state = tuple(entry["state"])
+            action = entry["action"]
+            q_val = float(entry["q_value"])
+            agent.q_table[(state, action)] = q_val
+
+        return agent
+"""Q-Learning simulator strategy for ThermoPlace â€” Phase 3 integration.
+
+Integrates the tabular Q-Learning agent (Phase 1) and thermal reward function
+(Phase 2) with the simulator's placement lifecycle hooks to deliver a complete
+learning placement strategy that:
+
+1. Records the pre-placement state for each VM at the moment of host selection.
+2. Accumulates pending transitions within a time step (placement â†’ outcome pairs).
+3. After the thermal model is updated (``on_step_end``), computes rewards from
+   the post-thermal datacenter state and writes Q-table updates.
+4. Applies epsilon decay once per episode (simulation run), not once per step.
+
+Training vs Evaluation Modes
+-----------------------------
+Training mode (``training=True``, default):
+  - Epsilon-greedy exploration is active.
+  - Q-table updates are written after every step.
+  - Epsilon decays at the end of each episode (``on_simulation_end``).
+
+Evaluation mode (``training=False``):
+  - Epsilon is forced to 0.0 (pure greedy selection).
+  - Q-table is read-only â€” no updates are written.
+  - Existing learned Q-values are preserved exactly.
+
+Usage
+-----
+Training::
+
+    agent = QLearningPlacementAgent(seed=42)
+    strategy = QLearningSimulatorStrategy(agent=agent, training=True)
+    sim.run(schedule, strategy=strategy)
+
+Evaluation::
+
+    strategy.set_training(False)
+    sim.run(eval_schedule, strategy=strategy)
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+
+from src.datacenter import DataCenter, Host
+from src.placement.base import BasePlacementStrategy
+from src.qlearning.agent import QLearningPlacementAgent
+from src.qlearning.reward import RewardConfig, ThermalRewardCalculator
+from src.workload import VM
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class _PendingTransition:
+    """Stores all data needed to compute a Q-table update after the thermal step."""
+    vm: VM
+    host: Optional[Host]
+    placed: bool
+    state: Tuple  # discretized state at the moment of host selection
+    action: Optional[Any]  # host_id selected (or REJECT_ACTION if rejected)
+    imbalance_before: float  # datacenter std(T) before placement
+    hotspots_before: int  # count of hotspot hosts before placement
+    reward: float = 0.0  # post-thermal immediate reward
+    next_state: Optional[Any] = None  # per-action next states if known intra-step
+    next_eligible_actions: Optional[List[Any]] = None
+    host_temp_before: float = 25.0
+    host_temps_before: List[float] = field(default_factory=list)
+    host_index: int = -1
+    was_host_idle: bool = False
+    host_actual_cpu_before: float = 0.0
+
+
+@dataclass
+class QLearningTrainingStats:
+    """Accumulates training statistics across episodes."""
+    total_placements: int = 0
+    total_rejections: int = 0
+    total_q_updates: int = 0
+    cumulative_reward: float = 0.0
+    episode_count: int = 0
+    epsilon_history: List[float] = field(default_factory=list)
+    episode_rewards: List[float] = field(default_factory=list)
+
+
+class QLearningSimulatorStrategy(BasePlacementStrategy):
+    """Placement strategy that learns via tabular Q-Learning with thermal rewards.
+
+    This class implements ``BasePlacementStrategy`` and uses the lifecycle hooks
+    provided by ``Simulator`` to orchestrate the correct RL update sequence:
+
+        [step_begin]
+            â†’ For each arriving VM:
+                1. Record imbalance_before and hotspots_before.
+                2. Select host (epsilon-greedy via agent).
+                3. Allocate VM.
+                4. Record pending transition.
+            â†’ [step_end] (after thermal model update)
+                5. Compute reward from post-thermal observations.
+                6. Build next state for next-VM lookahead.
+                7. Write Q-table update (training mode only).
+            â†’ Repeat.
+        [simulation_end]
+            â†’ Decay epsilon (once per episode).
+
+    Args:
+        agent: Configured ``QLearningPlacementAgent`` instance.
+        reward_config: Optional ``RewardConfig`` overriding default reward weights.
+        training: Whether to update the Q-table (True) or run greedy-only (False).
+        name: Human-readable strategy name used in metrics output.
+    """
+
+    def __init__(
+        self,
+        agent: QLearningPlacementAgent,
+        reward_config: Optional[RewardConfig] = None,
+        training: bool = True,
+        name: str = "Q-Learning",
+    ) -> None:
+        super().__init__(name=name)
+        self.agent = agent
+        self.reward_calculator = ThermalRewardCalculator(reward_config or RewardConfig())
+        self.training = training
+        self.feature_set = getattr(agent, "feature_set", "cpu_ram")
+        self.stats = QLearningTrainingStats()
+        self.current_episode_reward: float = 0.0
+        self.last_episode_reward: float = 0.0
+
+        if not training:
+            self._eval_epsilon = self.agent.epsilon
+            self.agent.epsilon = 0.0
+
+        # Pending transitions buffered within a single time step
+        self._pending: List[_PendingTransition] = []
+        # Last transition of the prior time step awaiting s' from next VM or episode end
+        self._deferred_transition: Optional[_PendingTransition] = None
+        # Next-arriving VM lookahead (set by on_step_begin for the following step)
+        self._next_vm: Optional[VM] = None
+        # Cache all arriving VMs this step for lookahead calculation
+        self._current_step_vms: List[VM] = []
+
+    # ------------------------------------------------------------------
+    # Public control API
+    # ------------------------------------------------------------------
+
+    def reset_episode(self) -> None:
+        """Resets per-episode state while strictly preserving learned Q-values."""
+        self._pending.clear()
+        self._deferred_transition = None
+        self._current_step_vms.clear()
+        self.current_episode_reward = 0.0
+
+    def set_training(self, training: bool) -> None:
+        """Switch between training and evaluation mode at runtime.
+
+        In evaluation mode epsilon is forced to 0.0 and the Q-table is frozen.
+        """
+        self.training = training
+        if not training:
+            if not hasattr(self, "_eval_epsilon"):
+                self._eval_epsilon = self.agent.epsilon  # save so it can be restored
+            self.agent.epsilon = 0.0
+        else:
+            self.restore_training()
+
+    def restore_training(self) -> None:
+        """Restore saved epsilon after a temporary evaluation run."""
+        if hasattr(self, "_eval_epsilon"):
+            self.agent.epsilon = self._eval_epsilon
+
+    def _apply_q_update(
+        self,
+        trans: _PendingTransition,
+        next_state: Optional[Any],
+        terminal: bool,
+        next_eligible_actions: Optional[List[Any]],
+    ) -> None:
+        """Applies one Bellman Q-table update if training is enabled."""
+        if not self.training or not trans.state or trans.action is None:
+            return
+        self.agent.update(
+            state=trans.state,
+            action=trans.action,
+            reward=trans.reward,
+            next_state=next_state,
+            terminal=terminal,
+            next_eligible_actions=next_eligible_actions,
+        )
+        self.stats.total_q_updates += 1
+
+    # ------------------------------------------------------------------
+    # BasePlacementStrategy â€” required abstract method
+    # ------------------------------------------------------------------
+
+    def select_host(self, vm: VM, datacenter: DataCenter) -> Optional[Host]:
+        """Selects a host using epsilon-greedy policy.
+
+        Records the pre-placement state and eligible hosts for later Q-update.
+        Finalizes any deferred transition from the previous step using the current
+        updated datacenter state as s', then defers the current transition until
+        the subsequent decision or episode end.
+
+        Args:
+            vm: VM requesting placement.
+            datacenter: Current datacenter state.
+
+        Returns:
+            Selected Host (or None if no eligible host exists).
+        """
+        eligible_hosts = self.agent.get_eligible_hosts(vm, datacenter)
+        if eligible_hosts:
+            current_next_state = {
+                h.host_id: self.agent.discretize_state(vm, h, datacenter)
+                for h in eligible_hosts
+            }
+            current_next_actions = [h.host_id for h in eligible_hosts]
+        else:
+            rej_state = self.agent.discretize_rejection_state(vm, datacenter)
+            current_next_state = {self.agent.REJECT_ACTION: rej_state}
+            current_next_actions = [self.agent.REJECT_ACTION]
+
+        # Complete the prior step's deferred transition now that the environment
+        # (resources + thermal + releases) has updated to the next decision state.
+        if self._deferred_transition is not None:
+            self._apply_q_update(
+                self._deferred_transition,
+                next_state=current_next_state,
+                terminal=False,
+                next_eligible_actions=current_next_actions,
+            )
+            self._deferred_transition = None
+
+        # Link prior intra-step VM decision (if any) to this post-allocation state.
+        if self._pending:
+            self._pending[-1].next_state = current_next_state
+            self._pending[-1].next_eligible_actions = current_next_actions
+
+        # Snapshot imbalance and hotspot count BEFORE placement
+        host_temps_before = [h.simulated_temperature_c for h in datacenter.hosts]
+        imbalance_before = float(np.std(host_temps_before)) if len(host_temps_before) > 1 else 0.0
+        hotspots_before = sum(
+            1 for t in host_temps_before
+            if t >= self.reward_calculator.config.hotspot_threshold_c
+        )
+
+        if not eligible_hosts:
+            # Record a rejection transition so rejection penalties are learned
+            self._pending.append(_PendingTransition(
+                vm=vm,
+                host=None,
+                placed=False,
+                state=current_next_state[self.agent.REJECT_ACTION],
+                action=self.agent.REJECT_ACTION,
+                imbalance_before=imbalance_before,
+                hotspots_before=hotspots_before,
+            ))
+            self.stats.total_rejections += 1
+            return None
+
+        selected_host = self.agent.select_host(vm, datacenter)
+        if selected_host is None:
+            # Fallback: exploration chose None (should not happen, but guard)
+            selected_host = eligible_hosts[0]
+
+        pre_state = current_next_state.get(selected_host.host_id)
+        if pre_state is None:
+            pre_state = self.agent.discretize_state(vm, selected_host, datacenter)
+
+        host_index = next(
+            (idx for idx, h in enumerate(datacenter.hosts) if h.host_id == selected_host.host_id),
+            -1,
+        )
+
+        self._pending.append(_PendingTransition(
+            vm=vm,
+            host=selected_host,
+            placed=False,  # will be updated in on_placement_outcome
+            state=pre_state,
+            action=selected_host.host_id,
+            imbalance_before=imbalance_before,
+            hotspots_before=hotspots_before,
+            host_temp_before=float(selected_host.simulated_temperature_c),
+            host_temps_before=list(host_temps_before),
+            host_index=host_index,
+            was_host_idle=(len(selected_host.allocated_vms) == 0),
+            host_actual_cpu_before=float(selected_host.actual_used_cpu),
+        ))
+
+        return selected_host
+
+    # ------------------------------------------------------------------
+    # Lifecycle hooks
+    # ------------------------------------------------------------------
+
+    def on_step_begin(
+        self,
+        time_step: int,
+        arriving_vms: List[VM],
+        datacenter: DataCenter,
+    ) -> None:
+        """Cache VMs arriving this step and initialize step buffers."""
+        if time_step == 0:
+            self.current_episode_reward = 0.0
+            self._deferred_transition = None
+        self._current_step_vms = list(arriving_vms)
+        self._pending.clear()
+
+    def on_placement_outcome(
+        self,
+        vm: VM,
+        host: Optional[Host],
+        placed: bool,
+        time_step: int,
+        datacenter: DataCenter,
+    ) -> None:
+        """Update the placed flag on the most recent pending transition."""
+        # Match by VM identity â€” the last _pending entry for this vm
+        for trans in reversed(self._pending):
+            if trans.vm is vm:
+                trans.placed = placed
+                if not placed:
+                    if trans.host is not None:
+                        self.stats.total_rejections += 1
+                    trans.host = None
+                break
+
+    def on_step_end(
+        self,
+        time_step: int,
+        datacenter: DataCenter,
+        thermal_model: Any = None,
+    ) -> None:
+        """Compute rewards and perform sequential Q-table updates after the thermal update.
+
+        Called by the simulator after ``thermal_model.update_datacenter()`` so
+        that reward components based on post-placement temperatures are accurate.
+        """
+        if not self._pending:
+            return
+
+        # Snapshot post-thermal state per placed host for isolated attribution
+        hotspot_thresh = self.reward_calculator.config.hotspot_threshold_c
+        include_disk = (self.feature_set != "cpu_ram")
+
+        # Precompute per-host totals when multiple VMs in the same step land on one host
+        same_host_groups: Dict[str, List[_PendingTransition]] = {}
+        for trans in self._pending:
+            if trans.placed and trans.host is not None:
+                same_host_groups.setdefault(trans.host.host_id, []).append(trans)
+
+        for trans in self._pending:
+            if trans.placed and trans.host is not None:
+                host = trans.host
+                host_temp_after = float(host.simulated_temperature_c)
+                host_util = float(host.cpu_utilization)
+                host_ram_util = float(host.ram_utilization)
+                if self.feature_set == "cpu_ram_disk_read":
+                    host_disk_util = float(host.disk_read_utilization)
+                elif self.feature_set == "cpu_ram_disk_write":
+                    host_disk_util = float(host.disk_write_utilization)
+                else:
+                    host_disk_util = float(host.disk_io_utilization)
+
+                # Isolate this placement's host hotspot transition (avoid blaming unrelated hosts)
+                is_new_hotspot = (trans.host_temp_before < hotspot_thresh) and (host_temp_after >= hotspot_thresh)
+                is_existing_hotspot = (trans.host_temp_before >= hotspot_thresh) and (host_temp_after >= hotspot_thresh)
+
+                # Isolate this placement's thermal imbalance impact using counterfactual DC temps
+                if trans.host_temps_before and 0 <= trans.host_index < len(trans.host_temps_before):
+                    counterfactual_temps = list(trans.host_temps_before)
+                    counterfactual_temps[trans.host_index] = host_temp_after
+                    isolated_imb_after = (
+                        float(np.std(counterfactual_temps)) if len(counterfactual_temps) > 1 else 0.0
+                    )
+                else:
+                    host_temps_after = [h.simulated_temperature_c for h in datacenter.hosts]
+                    isolated_imb_after = (
+                        float(np.std(host_temps_after)) if len(host_temps_after) > 1 else 0.0
+                    )
+
+                # Proportional attribution if multiple VMs in this step landed on the exact same host
+                group = same_host_groups.get(host.host_id, [trans])
+                if len(group) > 1:
+                    total_group_cpu = sum(max(0.0, float(p.vm.current_actual_cpu)) for p in group)
+                    if total_group_cpu > 0.0:
+                        share = max(0.0, float(trans.vm.current_actual_cpu)) / total_group_cpu
+                    else:
+                        share = 1.0 / len(group)
+                    attributed_temp_before = host_temp_after - share * (host_temp_after - trans.host_temp_before)
+                    attributed_imb_after = trans.imbalance_before + share * (
+                        isolated_imb_after - trans.imbalance_before
+                    )
+                    is_first_on_host = (group[0] is trans)
+                    attributed_was_idle = bool(trans.was_host_idle and is_first_on_host)
+                else:
+                    share = 1.0
+                    attributed_temp_before = trans.host_temp_before
+                    attributed_imb_after = isolated_imb_after
+                    attributed_was_idle = trans.was_host_idle
+
+                # Compute placement power impact consistently with ThermalModel
+                if thermal_model is not None and hasattr(thermal_model, "estimate_host_power_w"):
+                    power_after_w = float(thermal_model.estimate_host_power_w(host))
+                else:
+                    power_after_w = float(
+                        host.idle_power_w
+                        + (host.max_power_w - host.idle_power_w) * host.actual_cpu_utilization
+                    )
+                u_before = min(1.0, max(0.0, trans.host_actual_cpu_before / max(1, host.total_cpu)))
+                power_before_w = float(host.idle_power_w + (host.max_power_w - host.idle_power_w) * u_before)
+                if len(group) > 1 and not attributed_was_idle:
+                    power_after_w = power_before_w + share * max(0.0, power_after_w - power_before_w)
+
+                breakdown = self.reward_calculator.compute_reward(
+                    placement_success=True,
+                    host_temp_c=host_temp_after,
+                    host_util=host_util,
+                    is_new_hotspot=is_new_hotspot,
+                    is_existing_hotspot=is_existing_hotspot,
+                    imbalance_before=trans.imbalance_before,
+                    imbalance_after=attributed_imb_after,
+                    host_disk_util=host_disk_util,
+                    host_ram_util=host_ram_util,
+                    include_disk_in_balance=include_disk,
+                    host_temp_before_c=attributed_temp_before,
+                    host_power_w=power_after_w,
+                    host_power_before_w=power_before_w,
+                    host_max_power_w=float(host.max_power_w),
+                    was_host_idle=attributed_was_idle,
+                )
+                reward = breakdown.total_reward
+                self.stats.total_placements += 1
+
+            else:
+                # Rejection reward
+                breakdown = self.reward_calculator.compute_reward(placement_success=False)
+                reward = breakdown.total_reward
+
+            trans.reward = reward
+            self.stats.cumulative_reward += reward
+            self.current_episode_reward += reward
+
+            if self.training and trans.state and trans.action is not None:
+                if trans.next_state is not None:
+                    self._apply_q_update(
+                        trans,
+                        next_state=trans.next_state,
+                        terminal=False,
+                        next_eligible_actions=trans.next_eligible_actions,
+                    )
+                else:
+                    # Wait for the next arriving VM (for non-terminal s') or episode end (terminal)
+                    self._deferred_transition = trans
+
+        self._pending.clear()
+
+    def on_simulation_end(self, datacenter: DataCenter) -> None:
+        """Finalize the final VM decision as terminal and decay epsilon."""
+        if self._deferred_transition is not None:
+            self._apply_q_update(
+                self._deferred_transition,
+                next_state=None,
+                terminal=True,
+                next_eligible_actions=None,
+            )
+            self._deferred_transition = None
+
+        self.stats.episode_count += 1
+        self.last_episode_reward = self.current_episode_reward
+        self.stats.episode_rewards.append(self.last_episode_reward)
+        if self.training:
+            new_eps = self.agent.decay_epsilon()
+            self.stats.epsilon_history.append(new_eps)
+            logger.info(
+                "Episode %d complete | cumulative_reward=%.2f | episode_reward=%.2f | epsilon=%.4f",
+                self.stats.episode_count,
+                self.stats.cumulative_reward,
+                self.last_episode_reward,
+                new_eps,
+            )
+
+    # ------------------------------------------------------------------
+    # Convenience accessors
+    # ------------------------------------------------------------------
+
+    @property
+    def epsilon(self) -> float:
+        """Current exploration rate."""
+        return self.agent.epsilon
+
+    @property
+    def q_table_size(self) -> int:
+        """Number of non-zero entries in the Q-table."""
+        return len(self.agent.q_table)
+
+"""Simulation engine for ThermoPlace.
+
+Coordinates the discrete-time execution loop:
+1. Releasing finished VMs from hosts.
+2. Dispatching newly arriving VMs to the placement strategy under CPU/RAM constraints.
+3. Updating simulated thermal state via the analytical RC thermal model.
+4. Logging metrics and telemetry at each step.
+
+Placement strategy lifecycle hooks are called at well-defined points so that
+strategies such as Q-Learning can observe pre- and post-thermal states and
+compute reward-based updates at the correct moment.
+"""
+
+from typing import Dict, List, Optional
+from src.datacenter import DataCenter, Host
+from src.workload import VM, WorkloadGenerator
+from src.thermal import ThermalModel, ThermalConfig
+from src.placement.base import BasePlacementStrategy
+from src.metrics import MetricsCollector
+from src.diagnostics import analyze_vm_rejection
+
+
+class Simulator:
+    """Discrete-time thermal-aware data center simulator."""
+
+    def __init__(
+        self,
+        datacenter: DataCenter,
+        thermal_model: Optional[ThermalModel] = None,
+        thermal_config: Optional[ThermalConfig] = None,
+    ):
+        self.datacenter = datacenter
+        self.thermal_model = thermal_model or ThermalModel(thermal_config or ThermalConfig())
+        self.current_step: int = 0
+
+    def step(
+        self,
+        time_step: int,
+        arriving_vms: List[VM],
+        strategy: BasePlacementStrategy,
+        metrics: MetricsCollector,
+    ) -> None:
+        """Executes a single discrete simulation time step.
+
+        Lifecycle:
+        1. Tick and release departing VMs from hosts.
+        2. Notify strategy that the step is beginning.
+        3. Attempt placement for all newly arriving VMs using the strategy.
+           After each placement attempt, notify the strategy of the outcome.
+        4. Step thermal model forward across all racks and hosts.
+        5. Notify strategy that the step has ended (post-thermal observations
+           are available here â€” used by Q-Learning for reward calculation and
+           Q-table updates).
+        6. Record telemetry snapshot.
+
+        Args:
+            time_step: Integer index of current time step.
+            arriving_vms: List of VM instances arriving at this time step.
+            strategy: Placement algorithm to decide host allocation.
+            metrics: MetricsCollector to record step telemetry.
+        """
+        # 1. Tick active VMs and release finished ones
+        for host in self.datacenter.hosts:
+            finished_vm_ids = []
+            for vm_id, vm in host.allocated_vms.items():
+                vm.tick()
+                if vm.is_finished():
+                    finished_vm_ids.append(vm_id)
+
+            for vm_id in finished_vm_ids:
+                host.release(vm_id)
+
+        # 2. Notify strategy that a new step is beginning
+        strategy.on_step_begin(
+            time_step=time_step,
+            arriving_vms=arriving_vms,
+            datacenter=self.datacenter,
+        )
+
+        # 3. Place arriving VMs
+        placed_count = 0
+        rejected_count = 0
+        disk_rejected_count = 0
+
+        for vm in arriving_vms:
+            selected_host = strategy.select_host(vm, self.datacenter)
+            active_fs = getattr(strategy, "feature_set", "cpu_ram")
+            if selected_host is not None and selected_host.allocate(vm, feature_set=active_fs):
+                placed = True
+                placed_count += 1
+            else:
+                placed = False
+                selected_host = None
+                rejected_count += 1
+                diag = analyze_vm_rejection(
+                    vm=vm,
+                    datacenter=self.datacenter,
+                    time_step=time_step,
+                    algorithm=strategy.name,
+                    feature_set=active_fs,
+                )
+                metrics.record_rejection_diagnostic(diag)
+                if diag.disk_involved:
+                    disk_rejected_count += 1
+
+            # Notify strategy of the outcome (pre-thermal)
+            strategy.on_placement_outcome(
+                vm=vm,
+                host=selected_host,
+                placed=placed,
+                time_step=time_step,
+                datacenter=self.datacenter,
+            )
+
+        # 4. Update simulated thermal dynamics (once per time step)
+        self.thermal_model.update_datacenter(self.datacenter, dt=1.0)
+
+        # 5. Notify strategy that the step has ended (post-thermal)
+        strategy.on_step_end(
+            time_step=time_step,
+            datacenter=self.datacenter,
+            thermal_model=self.thermal_model,
+        )
+
+        # 6. Telemetry collection
+        metrics.record_step(
+            time_step=time_step,
+            datacenter=self.datacenter,
+            vms_arrived_this_step=len(arriving_vms),
+            vms_placed_this_step=placed_count,
+            vms_rejected_this_step=rejected_count,
+            disk_rejected_this_step=disk_rejected_count,
+        )
+
+        self.current_step += 1
+
+    def run(
+        self,
+        workload_schedule: Dict[int, List[VM]],
+        strategy: BasePlacementStrategy,
+        total_steps: Optional[int] = None,
+    ) -> MetricsCollector:
+        """Executes a full simulation run given a pre-generated workload schedule.
+
+        Args:
+            workload_schedule: Mapping of time_step -> list of arriving VMs.
+            strategy: Placement strategy instance (e.g. FirstFitPlacement).
+            total_steps: Optional total steps override.
+
+        Returns:
+            MetricsCollector containing complete telemetry and summary statistics.
+        """
+        metrics = MetricsCollector(
+            algorithm_name=strategy.name,
+            thermal_model=self.thermal_model,
+        )
+
+        steps_to_run = total_steps or max(workload_schedule.keys(), default=0) + 1
+
+        for t in range(steps_to_run):
+            arriving = workload_schedule.get(t, [])
+            self.step(
+                time_step=t,
+                arriving_vms=arriving,
+                strategy=strategy,
+                metrics=metrics,
+            )
+
+        strategy.on_simulation_end(datacenter=self.datacenter)
+        return metrics
+
+    def reset(
+        self,
+        initial_temp: Optional[float] = None,
+        workload_schedule: Optional[Dict[int, List[VM]]] = None,
+    ) -> None:
+        """Resets the simulator and data center to fresh initial state.
+
+        Args:
+            initial_temp: Optional temperature override in Celsius for data center hosts.
+            workload_schedule: Optional workload schedule mapping whose VMs will be reset
+                to their initial durations and trace offsets.
+        """
+        self.current_step = 0
+        self.datacenter.reset(initial_temp)
+        if workload_schedule is not None:
+            self.reset_workload(workload_schedule)
+
+    @staticmethod
+    def reset_workload(workload_schedule: Dict[int, List[VM]]) -> None:
+        """Resets all VM entities in a workload schedule to their initial state.
+
+        Ensures chronological sample pointers and durations are reset so the trace
+        can be safely replayed across multiple simulation episodes.
+        """
+        for vm_list in workload_schedule.values():
+            for vm in vm_list:
+                vm.reset()

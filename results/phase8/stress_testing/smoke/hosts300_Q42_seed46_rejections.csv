@@ -1,0 +1,5 @@
+simulation_step,vm_id,placement_algorithm,feature_set,rejection_category,cpu_demand,ram_demand,disk_demand_kbps,total_available_cpu,total_available_ram_gb,total_available_disk_kbps,max_host_available_cpu,max_host_available_ram_gb,max_host_available_disk_kbps,hosts_satisfying_cpu,hosts_satisfying_ram,hosts_satisfying_disk,hosts_satisfying_all,fragmentation_indicator,aggregate_exhaustion_indicator,oversized_vm_indicator,cpu_involved,ram_involved,disk_involved
+991,1245,Q-Learning,cpu_ram_disk,CPU capacity rejection,8,2,0.0,295,10110,29638273.2518,7,60,100000.0,0,298,300,0,1,0,0,1,1,0
+995,376,Q-Learning,cpu_ram_disk,CPU capacity rejection,8,8,9.6,290,10084,29638260.7852,7,60,100000.0,0,293,300,0,1,0,0,1,1,0
+997,1184,Q-Learning,cpu_ram_disk,CPU capacity rejection,8,4,0.2,288,10082,29638260.7852,7,60,100000.0,0,298,300,0,1,0,0,1,1,0
+997,34,Q-Learning,cpu_ram_disk,CPU capacity rejection,8,4,0.3333,288,10082,29638260.7852,7,60,100000.0,0,298,300,0,1,0,0,1,1,0

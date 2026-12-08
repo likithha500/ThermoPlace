@@ -1,0 +1,1617 @@
+﻿"""Frozen-model comparison on new workload realizations, not held-out traces."""
+import copy, csv, hashlib, json, os, sys, time, statistics, subprocess
+from pathlib import Path
+from dataclasses import asdict
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+os.chdir(ROOT)
+from src.bitbrains_loader import BitbrainsLoader
+from src.datacenter import DataCenter
+from src.diagnostics import export_rejection_diagnostics_csv
+from src.placement.first_fit import FirstFitPlacement
+from src.placement.random_feasible import RandomFeasiblePlacement
+from src.qlearning.agent import QLearningPlacementAgent
+from src.qlearning.strategy import QLearningSimulatorStrategy
+from src.simulator import Simulator
+from src.thermal import ThermalConfig, ThermalModel
+from src.workload import TraceWorkloadGenerator
+OUT = Path('results/phase7/unseen_validation')
+BASE = Path('models/qlearning/phase6/final_training')
+SEEDS = [46,47,48,49,50]
+FS = 'cpu_ram_disk'
+MODELS = {'Q42': (42,'87ea23c4dc834738b52951499aebc9d9c3f56c9cb7a27555e93cca9656fa73d5'), 'Q45': (45,'dc6b49c39085b71ae6ade99641aa7b653da8fd26752df3c825d9d38fa7dcf272')}
+NAMES = ['FirstFit','RandomFeasible','Q42','Q45']
+KEYS = ['acceptance_rate','total_placed_vms','total_rejected_vms','peak_temperature_c','average_thermal_imbalance_std','cumulative_hotspot_events','average_total_power_w','fragmentation_rejections','aggregate_exhaustion_rejections']
+def require(ok, msg):
+    if not ok: raise RuntimeError(msg)
+def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+def fingerprint(s):
+    h=hashlib.sha256()
+    for t,vms in sorted(s.items()):
+        h.update(json.dumps([t,[asdict(v) for v in vms]],sort_keys=True).encode())
+    return h.hexdigest()
+def write(p, obj):
+    tmp=p.with_suffix(p.suffix+'.tmp'); tmp.write_text(json.dumps(obj,indent=2),encoding='utf-8'); tmp.replace(p)
+def table(p, rows):
+    keys=list(dict.fromkeys(k for r in rows for k in r))
+    tmp=p.with_suffix('.tmp')
+    with tmp.open('w',newline='',encoding='utf-8') as f:
+        w=csv.DictWriter(f,fieldnames=keys); w.writeheader(); w.writerows(rows)
+    tmp.replace(p)
+def main():
+    OUT.mkdir(parents=True,exist_ok=True)
+    paths={}
+    for name,(seed,digest) in MODELS.items():
+        p=BASE/'best'/f'ED995_s{seed}_ep150.json'; original=BASE/f'ED995_s{seed}'/'checkpoint_ep150.json'
+        require(sha(p)==sha(original)==digest, f'Model integrity failed: {name}'); paths[name]=p
+    report=BitbrainsLoader().load_with_report('dataset/bitbrains/fastStorage/2013-8',max_traces=1250,recursive=True)
+    require(len(report.valid_traces)==1250,'Expected 1250 traces')
+    config={'seeds':SEEDS,'models':MODELS,'features':FS,'steps':1000,'racks':50,'hosts_per_rack':4,'cpu':16,'ram':64,'disk':100000,'ambient':25,'hotspot':75,'lambda':2,'scope':'new realizations of same trace pool','git':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()}
+    config=json.loads(json.dumps(config)); cp=OUT/'experiment_config.json'
+    if cp.exists(): require(json.loads(cp.read_text())==config,'Existing configuration differs; preserve old results before rerun')
+    write(cp,config)
+    rows=[]; fingerprints={}
+    for seed in SEEDS:
+        schedule=TraceWorkloadGenerator(traces=report.valid_traces,arrival_rate_lambda=2.0,max_arrival_time=1000,seed=seed).generate_schedule_by_step(total_time_steps=1000)
+        fp=fingerprint(schedule); fingerprints[str(seed)]=fp
+        for name in NAMES:
+            p=OUT/f'{name}_seed{seed}.json'; diag=OUT/f'{name}_seed{seed}_rejections.csv'
+            digest=sha(paths[name]) if name in paths else None
+            if p.exists() and diag.exists():
+                row=json.loads(p.read_text()); require(row['workload_fingerprint']==fp and row['model_hash']==digest and row['strategy']==name and row['eval_seed']==seed,'Resume mismatch'); rows.append(row); print('Skipped',name,seed,flush=True); continue
+            agent=None
+            if name=='FirstFit': strategy=FirstFitPlacement(feature_set=FS)
+            elif name=='RandomFeasible': strategy=RandomFeasiblePlacement(seed=seed,feature_set=FS)
+            else:
+                agent=QLearningPlacementAgent.load_from_file(paths[name],feature_set=FS); agent.epsilon=0.0
+                before=dict(agent.q_table); strategy=QLearningSimulatorStrategy(agent=agent,training=False)
+            dc=DataCenter.create_standard_datacenter(num_racks=50,hosts_per_rack=4,cpu_per_host=16,ram_per_host=64,disk_io_per_host=100000.0,initial_temperature_c=25.0)
+            sim=Simulator(datacenter=dc,thermal_model=ThermalModel(ThermalConfig(ambient_temperature_c=25.0,hotspot_threshold_c=75.0)))
+            workload=copy.deepcopy(schedule); require(fingerprint(workload)==fp,'Workload mismatch')
+            start=time.perf_counter(); metrics=sim.run(workload_schedule=workload,strategy=strategy,total_steps=1000)
+            row=metrics.summary(); row.update(strategy=name,eval_seed=seed,workload_fingerprint=fp,model_hash=digest,eval_time_s=time.perf_counter()-start)
+            require(row['total_placed_vms']+row['total_rejected_vms']==1250,'VM count mismatch')
+            if agent is not None:
+                require(strategy.stats.total_q_updates==0 and dict(agent.q_table)==before and agent.epsilon==0 and sha(paths[name])==digest,'Frozen model changed')
+                row.update(total_q_updates=0,q_table_entries=len(before),cumulative_reward=strategy.stats.cumulative_reward)
+            export_rejection_diagnostics_csv(metrics.rejection_diagnostics,diag)
+            write(p,row); rows.append(row); print(name,seed,f"Acceptance={row['acceptance_rate']*100:.2f}% Peak={row['peak_temperature_c']:.2f} C",flush=True)
+    table(OUT/'per_run_results.csv',rows); write(OUT/'workload_fingerprints.json',fingerprints)
+    write(OUT/'model_integrity.json',{n:{'expected':MODELS[n][1],'after':sha(p),'match':sha(p)==MODELS[n][1]} for n,p in paths.items()})
+    summary=[]; paired=[]
+    for name in NAMES:
+        group=[r for r in rows if r['strategy']==name]; s={'strategy':name,'n':len(group)}
+        for k in KEYS:
+            vals=[r[k] for r in group if k in r]
+            if len(vals)==len(group): s.update({k+'_mean':statistics.mean(vals),k+'_std':statistics.stdev(vals),k+'_min':min(vals),k+'_max':max(vals)})
+        summary.append(s)
+    for seed in SEEDS:
+        by={r['strategy']:r for r in rows if r['eval_seed']==seed}
+        for q in ['Q42','Q45']:
+            for b in NAMES[:2]:
+                a,c=by[q],by[b]; r={'eval_seed':seed,'model':q,'baseline':b,'acceptance_improvement_pp':100*(a['acceptance_rate']-c['acceptance_rate'])}
+                for k in KEYS[2:]:
+                    if k in a and k in c: r[k+'_reduction']=c[k]-a[k]
+                paired.append(r)
+    table(OUT/'strategy_summary.csv',summary); table(OUT/'paired_comparison.csv',paired)
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    for k in KEYS:
+        if not all(k+'_mean' in s for s in summary): continue
+        factor=100 if k=='acceptance_rate' else 1
+        fig,ax=plt.subplots(figsize=(8,5)); ax.bar(NAMES,[s[k+'_mean']*factor for s in summary],yerr=[s[k+'_std']*factor for s in summary],capsize=4); ax.set_ylabel('Acceptance (%)' if factor==100 else k.replace('_',' ')); fig.tight_layout(); fig.savefig(OUT/f'{k}_comparison.png',dpi=300); plt.close(fig)
+    print('[OK] Phase 7 complete:',len(rows),'evaluations',flush=True)
+if __name__=='__main__': main()
+"""Preliminary thermal modeling module for ThermoPlace.
+
+IMPORTANT SCIENTIFIC DISTINCTION:
+Values generated by this module are SIMULATED ESTIMATES derived from an
+analytical lumped-parameter Resistance-Capacitance (RC) thermal model and
+empirical linear power curves widely utilized in data center research.
+They are NOT physical hardware sensor measurements.
+
+Model Components:
+1. Server Power Dissipation:
+   P_i(t) = P_idle + (P_max - P_idle) * u_i(t)
+   where u_i(t) is host CPU utilization ratio in [0, 1].
+
+2. Rack Inlet Air & Recirculation:
+   T_inlet,i(t) = T_ambient + alpha * P_rack(t) + beta * rack_slot_i
+   Models the physical effect where upper rack slots ingest warmer air due
+   to rising thermal exhaust and local hot air recirculation.
+
+3. Steady-State Operating Temperature:
+   T_target,i(t) = T_inlet,i(t) + R_th * P_i(t)
+   where R_th is thermal resistance in Â°C/W.
+
+4. Transient Thermal Inertia:
+   T_i(t + dt) = T_i(t) + (dt / tau) * (T_target,i(t) - T_i(t))
+   where tau = R_th * C_th is the thermal time constant preventing
+   instantaneous temperature discontinuities.
+"""
+
+from dataclasses import dataclass
+from typing import List, Dict
+from src.datacenter import Host, Rack, DataCenter
+
+
+@dataclass
+class ThermalConfig:
+    """Configuration parameters for the analytical thermal model.
+
+    Attributes:
+        ambient_temperature_c: Background computer room air handler (CRAH) temperature.
+        thermal_resistance_c_per_w: Thermal resistance R_th between CPU package and cooling air.
+        thermal_time_constant_tau: Time constant tau governing rate of thermal convergence.
+        recirculation_alpha: Heat recirculation factor proportional to total rack power.
+        slot_height_beta: Additional inlet temperature penalty per vertical rack slot position.
+        hotspot_threshold_c: Temperature threshold above which a host is classified as a hotspot.
+    """
+    ambient_temperature_c: float = 25.0
+    thermal_resistance_c_per_w: float = 0.13
+    thermal_time_constant_tau: float = 5.0
+    recirculation_alpha: float = 0.003
+    slot_height_beta: float = 0.5
+    hotspot_threshold_c: float = 75.0
+
+
+class ThermalModel:
+    """Calculates simulated power dissipation and temperature estimates across the data center."""
+
+    def __init__(self, config: ThermalConfig = ThermalConfig()):
+        self.config = config
+
+    def estimate_host_power_w(self, host: Host, use_actual: bool = True) -> float:
+        """Estimates instantaneous electrical power consumption of a host.
+
+        Equation:
+            P(u) = P_idle + (P_max - P_idle) * u_cpu
+
+        Args:
+            host: The Host instance.
+            use_actual: If True (default), utilizes trace-driven actual CPU utilization
+                ratio (host.actual_cpu_utilization). If False, uses reserved allocation ratio.
+
+        Returns:
+            Estimated power in Watts.
+        """
+        u = host.actual_cpu_utilization if use_actual else host.cpu_utilization
+        # Clamp to [0.0, 1.0] to guard against numerical or floating-point anomalies
+        u = min(1.0, max(0.0, float(u)))
+        power = host.idle_power_w + (host.max_power_w - host.idle_power_w) * u
+        return float(power)
+
+    def estimate_rack_power_w(self, rack: Rack, use_actual: bool = True) -> float:
+        """Estimates aggregate instantaneous power consumption of a rack.
+
+        Args:
+            rack: The Rack instance.
+            use_actual: Whether to use trace-driven actual CPU utilization (default: True).
+
+        Returns:
+            Total power consumed by all hosts in the rack in Watts.
+        """
+        return sum(self.estimate_host_power_w(h, use_actual=use_actual) for h in rack.hosts)
+
+    def estimate_inlet_temperature_c(self, host: Host, rack: Rack, use_actual: bool = True) -> float:
+        """Estimates inlet air temperature arriving at a host's intake vents.
+
+        Accounts for base CRAH supply temperature, rack-level exhaust recirculation,
+        and vertical thermal stratification (upper servers ingest warmer air).
+
+        Args:
+            host: Target host.
+            rack: Containing rack.
+            use_actual: Whether to use trace-driven actual CPU utilization (default: True).
+
+        Returns:
+            Simulated intake temperature estimate in Celsius (Â°C).
+        """
+        total_rack_power = self.estimate_rack_power_w(rack, use_actual=use_actual)
+        recirc_heat = self.config.recirculation_alpha * total_rack_power
+        height_penalty = self.config.slot_height_beta * host.rack_slot
+
+        inlet_temp = self.config.ambient_temperature_c + recirc_heat + height_penalty
+        return float(inlet_temp)
+
+    def estimate_target_temperature_c(self, host: Host, rack: Rack, use_actual: bool = True) -> float:
+        """Estimates the asymptotic steady-state operating temperature for a host.
+
+        Equation:
+            T_target = T_inlet + R_th * P_host
+
+        Args:
+            host: Target host.
+            rack: Containing rack.
+            use_actual: Whether to use trace-driven actual CPU utilization (default: True).
+
+        Returns:
+            Steady-state temperature estimate in Celsius (Â°C).
+        """
+        t_inlet = self.estimate_inlet_temperature_c(host, rack, use_actual=use_actual)
+        power = self.estimate_host_power_w(host, use_actual=use_actual)
+        t_target = t_inlet + (self.config.thermal_resistance_c_per_w * power)
+        return float(t_target)
+
+    def step_host_temperature(self, host: Host, rack: Rack, dt: float = 1.0, use_actual: bool = True) -> float:
+        """Updates a host's simulated temperature estimate over time step dt with thermal inertia.
+
+        Equation:
+            T_new = T_curr + (dt / tau) * (T_target - T_curr)
+
+        Args:
+            host: Target host to update.
+            rack: Containing rack.
+            dt: Discrete time delta (default: 1.0).
+            use_actual: Whether to use trace-driven actual CPU utilization (default: True).
+
+        Returns:
+            Updated simulated temperature estimate in Celsius (Â°C).
+        """
+        t_target = self.estimate_target_temperature_c(host, rack, use_actual=use_actual)
+        t_curr = host.simulated_temperature_c
+
+        # Discretized first-order RC thermal convergence
+        rate = dt / max(1e-6, self.config.thermal_time_constant_tau)
+        # Cap rate at 1.0 to ensure numerical stability
+        rate = min(1.0, rate)
+
+        new_temp = t_curr + rate * (t_target - t_curr)
+        host.simulated_temperature_c = float(new_temp)
+        return host.simulated_temperature_c
+
+    def update_datacenter(self, datacenter: DataCenter, dt: float = 1.0, use_actual: bool = True) -> Dict[str, float]:
+        """Steps forward simulated temperatures for all hosts across all racks.
+
+        Args:
+            datacenter: The data center instance.
+            dt: Time step duration.
+            use_actual: Whether to use trace-driven actual CPU utilization (default: True).
+
+        Returns:
+            Mapping of host_id to updated simulated temperature estimates (Â°C).
+        """
+        updated_temps: Dict[str, float] = {}
+        for rack in datacenter.racks:
+            for host in rack.hosts:
+                temp = self.step_host_temperature(host, rack, dt=dt, use_actual=use_actual)
+                updated_temps[host.host_id] = temp
+        return updated_temps
+
+    def is_hotspot(self, host: Host) -> bool:
+        """Determines whether a host exceeds the critical hotspot threshold.
+
+        Args:
+            host: Target host.
+
+        Returns:
+            True if host.simulated_temperature_c >= hotspot_threshold_c, False otherwise.
+        """
+        return host.simulated_temperature_c >= self.config.hotspot_threshold_c
+"""Data center infrastructure module for ThermoPlace.
+
+Defines physical hierarchy: Host, Rack, and DataCenter entities.
+Enforces CPU and RAM capacity constraints, tracks active VM allocations,
+and provides complete state reset functionality to ensure identical initial
+conditions across different scheduling algorithms.
+"""
+
+from typing import List, Dict, Optional, Union
+from src.workload import VM
+
+
+class Host:
+    """Represents a physical server (host machine) in a data center rack.
+
+    Attributes:
+        host_id: Unique identifier for the host (e.g., 'R0_H1').
+        rack_id: Identifier of the rack containing this host.
+        rack_slot: Vertical slot position in the rack (0 = bottom, ascending).
+        total_cpu: Total CPU capacity units (e.g., cores).
+        total_ram: Total memory capacity in Gigabytes (GB).
+        used_cpu: Currently allocated CPU capacity units.
+        used_ram: Currently allocated memory in Gigabytes (GB).
+        idle_power_w: Baseline idle power consumption in Watts.
+        max_power_w: Peak power consumption at 100% CPU utilization in Watts.
+        simulated_temperature_c: Current simulated temperature estimate in Celsius (Â°C).
+        initial_temperature_c: Baseline starting temperature in Celsius (Â°C).
+        allocated_vms: Dictionary mapping VM ID to active VM objects.
+    """
+
+    def __init__(
+        self,
+        host_id: str,
+        rack_id: int,
+        rack_slot: int,
+        total_cpu: int = 16,
+        total_ram: int = 64,
+        total_disk_io: float = 100000.0,
+        idle_power_w: float = 150.0,
+        max_power_w: float = 350.0,
+        initial_temperature_c: float = 25.0,
+        feature_set: str = "cpu_ram",
+    ):
+        self.host_id = host_id
+        self.rack_id = rack_id
+        self.rack_slot = rack_slot
+        self.total_cpu = total_cpu
+        self.total_ram = total_ram
+        self.total_disk_io = float(total_disk_io)
+        self.idle_power_w = idle_power_w
+        self.max_power_w = max_power_w
+        self.initial_temperature_c = initial_temperature_c
+        self.feature_set = feature_set
+
+        self.used_cpu: int = 0
+        self.used_ram: int = 0
+        self.used_disk_io: float = 0.0
+        self.used_disk_read: float = 0.0
+        self.used_disk_write: float = 0.0
+        self.simulated_temperature_c: float = initial_temperature_c
+        self.allocated_vms: Dict[Union[int, str], VM] = {}
+
+    def can_accommodate(self, vm: VM, feature_set: Optional[str] = None) -> bool:
+        """Checks whether the host has sufficient available resources.
+
+        Evaluates resource dimensions based on the active feature set:
+        - 'cpu_ram': Checks CPU and RAM capacity.
+        - 'cpu_ram_disk_read': Checks CPU, RAM, and disk read throughput capacity.
+        - 'cpu_ram_disk_write': Checks CPU, RAM, and disk write throughput capacity.
+        - 'cpu_ram_disk': Checks CPU, RAM, and total disk I/O throughput capacity.
+
+        Args:
+            vm: Virtual Machine requesting placement.
+            feature_set: Optional feature set override. Defaults to host.feature_set.
+
+        Returns:
+            True if all enabled resource constraints are satisfied, False otherwise.
+        """
+        has_cpu = (self.used_cpu + vm.cpu_demand) <= self.total_cpu
+        has_ram = (self.used_ram + vm.ram_demand) <= self.total_ram
+        if not (has_cpu and has_ram):
+            return False
+
+        active_fs = feature_set if feature_set is not None else self.feature_set
+
+        if active_fs == "cpu_ram":
+            return True
+        elif active_fs == "cpu_ram_disk_read":
+            r_demand = getattr(vm, "disk_read_demand", 0.0)
+            return (self.used_disk_read + r_demand) <= self.total_disk_io
+        elif active_fs == "cpu_ram_disk_write":
+            w_demand = getattr(vm, "disk_write_demand", 0.0)
+            return (self.used_disk_write + w_demand) <= self.total_disk_io
+        elif active_fs == "cpu_ram_disk":
+            io_demand = getattr(vm, "disk_io_demand", 0.0)
+            return (self.used_disk_io + io_demand) <= self.total_disk_io
+
+        return True
+
+    def allocate(self, vm: VM, feature_set: Optional[str] = None) -> bool:
+        """Allocates a VM to this host if capacity constraints allow.
+
+        Args:
+            vm: Virtual Machine to allocate.
+            feature_set: Optional feature set override for admission control.
+
+        Returns:
+            True if allocation succeeded, False if rejected due to capacity limits.
+        """
+        if not self.can_accommodate(vm, feature_set=feature_set):
+            return False
+
+        self.allocated_vms[vm.vm_id] = vm
+        self.used_cpu += vm.cpu_demand
+        self.used_ram += vm.ram_demand
+        self.used_disk_read += getattr(vm, "disk_read_demand", 0.0)
+        self.used_disk_write += getattr(vm, "disk_write_demand", 0.0)
+        self.used_disk_io += getattr(vm, "disk_io_demand", 0.0)
+        return True
+
+    def release(self, vm_id: Union[int, str]) -> Optional[VM]:
+        """Releases and removes a completed VM from this host.
+
+        Args:
+            vm_id: Identifier of the VM to release.
+
+        Returns:
+            The released VM object if found, or None if not present on this host.
+        """
+        if vm_id in self.allocated_vms:
+            vm = self.allocated_vms.pop(vm_id)
+            self.used_cpu = max(0, self.used_cpu - vm.cpu_demand)
+            self.used_ram = max(0, self.used_ram - vm.ram_demand)
+            self.used_disk_read = max(0.0, self.used_disk_read - getattr(vm, "disk_read_demand", 0.0))
+            self.used_disk_write = max(0.0, self.used_disk_write - getattr(vm, "disk_write_demand", 0.0))
+            self.used_disk_io = max(0.0, self.used_disk_io - getattr(vm, "disk_io_demand", 0.0))
+            return vm
+        return None
+
+    @property
+    def cpu_utilization(self) -> float:
+        """Returns the current CPU allocation ratio in the range [0.0, 1.0]."""
+        if self.total_cpu <= 0:
+            return 0.0
+        return min(1.0, max(0.0, self.used_cpu / self.total_cpu))
+
+    @property
+    def actual_used_cpu(self) -> float:
+        """Returns the sum of actual CPU cores utilized across active VMs based on real traces."""
+        return sum(vm.current_actual_cpu for vm in self.allocated_vms.values())
+
+    @property
+    def actual_cpu_utilization(self) -> float:
+        """Returns the actual CPU utilization ratio based on trace samples in the range [0.0, 1.0]."""
+        if self.total_cpu <= 0:
+            return 0.0
+        return min(1.0, max(0.0, self.actual_used_cpu / self.total_cpu))
+
+    @property
+    def ram_utilization(self) -> float:
+        """Returns the current RAM utilization ratio in the range [0.0, 1.0]."""
+        if self.total_ram <= 0:
+            return 0.0
+        return min(1.0, max(0.0, self.used_ram / self.total_ram))
+
+    @property
+    def available_cpu(self) -> int:
+        """Returns remaining unallocated CPU units."""
+        return max(0, self.total_cpu - self.used_cpu)
+
+    @property
+    def available_ram(self) -> int:
+        """Returns remaining unallocated RAM in GB."""
+        return max(0, self.total_ram - self.used_ram)
+
+    @property
+    def available_disk_io(self) -> float:
+        """Returns remaining unallocated disk I/O throughput capacity in KB/s."""
+        return max(0.0, self.total_disk_io - self.used_disk_io)
+
+    @property
+    def available_disk_read(self) -> float:
+        """Returns remaining unallocated disk read throughput capacity in KB/s."""
+        return max(0.0, self.total_disk_io - self.used_disk_read)
+
+    @property
+    def available_disk_write(self) -> float:
+        """Returns remaining unallocated disk write throughput capacity in KB/s."""
+        return max(0.0, self.total_disk_io - self.used_disk_write)
+
+    @property
+    def disk_io_utilization(self) -> float:
+        """Returns current reserved disk I/O utilization ratio in [0.0, 1.0]."""
+        if self.total_disk_io <= 0:
+            return 0.0
+        return min(1.0, max(0.0, self.used_disk_io / self.total_disk_io))
+
+    @property
+    def disk_read_utilization(self) -> float:
+        """Returns current reserved disk read throughput ratio in [0.0, 1.0]."""
+        if self.total_disk_io <= 0:
+            return 0.0
+        return min(1.0, max(0.0, self.used_disk_read / self.total_disk_io))
+
+    @property
+    def disk_write_utilization(self) -> float:
+        """Returns current reserved disk write throughput ratio in [0.0, 1.0]."""
+        if self.total_disk_io <= 0:
+            return 0.0
+        return min(1.0, max(0.0, self.used_disk_write / self.total_disk_io))
+
+    @property
+    def actual_disk_read_throughput(self) -> float:
+        """Returns sum of dynamic disk read throughput in KB/s across active VMs."""
+        return sum(vm.disk_read_throughput for vm in self.allocated_vms.values())
+
+    @property
+    def actual_disk_write_throughput(self) -> float:
+        """Returns sum of dynamic disk write throughput in KB/s across active VMs."""
+        return sum(vm.disk_write_throughput for vm in self.allocated_vms.values())
+
+    @property
+    def actual_disk_io_throughput(self) -> float:
+        """Returns sum of dynamic combined disk I/O throughput in KB/s across active VMs."""
+        return sum(vm.total_disk_io for vm in self.allocated_vms.values())
+
+    @property
+    def actual_disk_io_utilization(self) -> float:
+        """Returns dynamic disk I/O utilization ratio in [0.0, 1.0] from real trace samples."""
+        if self.total_disk_io <= 0:
+            return 0.0
+        return min(1.0, max(0.0, self.actual_disk_io_throughput / self.total_disk_io))
+
+    def reset(self, initial_temp: Optional[float] = None) -> None:
+        """Resets the host to its pristine initial state with zero workload.
+
+        Args:
+            initial_temp: Optional override for reset temperature in Celsius.
+        """
+        self.allocated_vms.clear()
+        self.used_cpu = 0
+        self.used_ram = 0
+        self.used_disk_io = 0.0
+        self.used_disk_read = 0.0
+        self.used_disk_write = 0.0
+        self.simulated_temperature_c = (
+            initial_temp if initial_temp is not None else self.initial_temperature_c
+        )
+
+    def __repr__(self) -> str:
+        return (
+            f"Host({self.host_id}, rack={self.rack_id}, slot={self.rack_slot}, "
+            f"CPU={self.used_cpu}/{self.total_cpu}, RAM={self.used_ram}/{self.total_ram}GB, "
+            f"Disk={self.used_disk_io:.0f}/{self.total_disk_io:.0f}KB/s, "
+            f"T_sim={self.simulated_temperature_c:.1f}Â°C)"
+        )
+
+
+class Rack:
+    """Represents a physical server rack housing multiple vertically stacked hosts.
+
+    Attributes:
+        rack_id: Unique integer identifier for the rack.
+        hosts: List of Host instances positioned inside this rack.
+    """
+
+    def __init__(self, rack_id: int, hosts: Optional[List[Host]] = None):
+        self.rack_id = rack_id
+        self.hosts: List[Host] = hosts or []
+
+    def add_host(self, host: Host) -> None:
+        """Adds a host to this rack."""
+        self.hosts.append(host)
+
+    def reset(self, initial_temp: Optional[float] = None) -> None:
+        """Resets all hosts within this rack."""
+        for host in self.hosts:
+            host.reset(initial_temp)
+
+    def total_used_cpu(self) -> int:
+        """Calculates total CPU cores utilized across all hosts in the rack."""
+        return sum(h.used_cpu for h in self.hosts)
+
+    def total_used_ram(self) -> int:
+        """Calculates total RAM utilized across all hosts in the rack."""
+        return sum(h.used_ram for h in self.hosts)
+
+    def total_used_disk_io(self) -> float:
+        """Calculates total disk I/O throughput allocated across all hosts in the rack."""
+        return sum(h.used_disk_io for h in self.hosts)
+
+    def total_used_disk_read(self) -> float:
+        """Calculates total disk read throughput allocated across all hosts in the rack."""
+        return sum(h.used_disk_read for h in self.hosts)
+
+    def total_used_disk_write(self) -> float:
+        """Calculates total disk write throughput allocated across all hosts in the rack."""
+        return sum(h.used_disk_write for h in self.hosts)
+
+    def __len__(self) -> int:
+        return len(self.hosts)
+
+
+class DataCenter:
+    """Encapsulates the complete physical data center topology.
+
+    Provides global access to racks and hosts, and centralizes state resets
+    to guarantee consistent initial conditions for comparative experiments.
+    """
+
+    def __init__(self, racks: Optional[List[Rack]] = None):
+        self.racks: List[Rack] = racks or []
+        self._host_map: Dict[str, Host] = {}
+        self._sync_host_map()
+
+    def _sync_host_map(self) -> None:
+        """Updates internal host lookup index."""
+        self._host_map.clear()
+        for rack in self.racks:
+            for host in rack.hosts:
+                self._host_map[host.host_id] = host
+
+    @property
+    def hosts(self) -> List[Host]:
+        """Returns a flat list of all hosts across all racks."""
+        all_hosts = []
+        for rack in self.racks:
+            all_hosts.extend(rack.hosts)
+        return all_hosts
+
+    def get_host(self, host_id: str) -> Optional[Host]:
+        """Retrieves a host by unique identifier."""
+        return self._host_map.get(host_id)
+
+    def reset(self, initial_temp: Optional[float] = None) -> None:
+        """Resets all hosts and racks in the data center to pristine initial conditions."""
+        for rack in self.racks:
+            rack.reset(initial_temp)
+
+    @classmethod
+    def create_standard_datacenter(
+        cls,
+        num_racks: int = 2,
+        hosts_per_rack: int = 4,
+        cpu_per_host: int = 16,
+        ram_per_host: int = 64,
+        disk_io_per_host: float = 100000.0,
+        idle_power_w: float = 150.0,
+        max_power_w: float = 350.0,
+        initial_temperature_c: float = 25.0,
+        feature_set: str = "cpu_ram",
+    ) -> "DataCenter":
+        """Factory method to instantiate a standard homogeneous data center.
+
+        Args:
+            num_racks: Number of physical racks.
+            hosts_per_rack: Number of hosts stacked in each rack.
+            cpu_per_host: CPU cores per host.
+            ram_per_host: RAM capacity per host in GB.
+            disk_io_per_host: Disk I/O throughput capacity per host in KB/s.
+            idle_power_w: Idle power consumption per host in Watts.
+            max_power_w: Peak power consumption per host in Watts.
+            initial_temperature_c: Baseline starting temperature in Celsius.
+            feature_set: Active resource feature configuration ('cpu_ram', 'cpu_ram_disk', etc.).
+
+        Returns:
+            Configured DataCenter instance.
+        """
+        racks: List[Rack] = []
+        for r_idx in range(num_racks):
+            rack = Rack(rack_id=r_idx)
+            for h_idx in range(hosts_per_rack):
+                host = Host(
+                    host_id=f"R{r_idx}_H{h_idx}",
+                    rack_id=r_idx,
+                    rack_slot=h_idx,
+                    total_cpu=cpu_per_host,
+                    total_ram=ram_per_host,
+                    total_disk_io=disk_io_per_host,
+                    idle_power_w=idle_power_w,
+                    max_power_w=max_power_w,
+                    initial_temperature_c=initial_temperature_c,
+                    feature_set=feature_set,
+                )
+                rack.add_host(host)
+            racks.append(rack)
+
+        dc = cls(racks=racks)
+        return dc
+
+"""Workload generation module for ThermoPlace.
+
+Provides:
+1. Virtual Machine (VM) model supporting synthetic and real CPU traces.
+2. Deterministic synthetic VM arrival generation (WorkloadGenerator).
+3. Trace workload generation from real CPU utilization traces
+   (TraceWorkloadGenerator).
+
+Scientific & Modeling Assumptions:
+- cpu_demand represents reserved CPU capacity used for placement.
+- current_cpu_utilization represents dynamic CPU utilization from traces.
+- current_actual_cpu = cpu_demand * (utilization / 100).
+- RAM demand represents provisioned memory capacity. Missing RAM
+  measurements are not fabricated.
+"""
+
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Union
+
+import numpy as np
+
+try:
+    from src.dataset_loader import VMTrace
+except ImportError:
+    VMTrace = Any  # type: ignore
+
+
+@dataclass
+class VM:
+    """Represents a Virtual Machine in the simulation."""
+
+    vm_id: Union[int, str]
+    cpu_demand: int
+    ram_demand: int
+    arrival_time: int
+    duration: int = 0
+    remaining_duration: int = 0
+    cpu_trace: Optional[List[float]] = None
+    current_sample_index: int = 0
+    trace_id: Optional[str] = None
+    loop_trace: bool = False
+    disk_read_demand: float = 0.0
+    disk_write_demand: float = 0.0
+    disk_io_demand: float = 0.0
+    disk_read_trace: Optional[List[float]] = None
+    disk_write_trace: Optional[List[float]] = None
+    timestamps: Optional[List[int]] = None
+
+    def __post_init__(self):
+        """Normalize trace data and initialize VM duration."""
+
+        if self.cpu_trace is not None:
+            if hasattr(self.cpu_trace, "cpu_samples"):
+                if self.trace_id is None and hasattr(self.cpu_trace, "vm_id"):
+                    self.trace_id = str(self.cpu_trace.vm_id)
+
+                if (
+                    self.disk_read_trace is None
+                    and getattr(self.cpu_trace, "disk_read_samples", None)
+                ):
+                    self.disk_read_trace = [
+                        float(x) for x in self.cpu_trace.disk_read_samples
+                    ]
+
+                if (
+                    self.disk_write_trace is None
+                    and getattr(self.cpu_trace, "disk_write_samples", None)
+                ):
+                    self.disk_write_trace = [
+                        float(x) for x in self.cpu_trace.disk_write_samples
+                    ]
+
+                if (
+                    self.timestamps is None
+                    and getattr(self.cpu_trace, "timestamps", None)
+                ):
+                    self.timestamps = list(self.cpu_trace.timestamps)
+
+                self.cpu_trace = [
+                    float(x) for x in self.cpu_trace.cpu_samples
+                ]
+
+            elif isinstance(self.cpu_trace, (list, tuple)):
+                self.cpu_trace = [float(x) for x in self.cpu_trace]
+
+            if self.duration <= 0 and len(self.cpu_trace) > 0:
+                self.duration = len(self.cpu_trace)
+
+        if self.disk_read_trace is not None:
+            if isinstance(self.disk_read_trace, (list, tuple)):
+                self.disk_read_trace = [
+                    float(x) for x in self.disk_read_trace
+                ]
+
+                if self.duration <= 0 and len(self.disk_read_trace) > 0:
+                    self.duration = len(self.disk_read_trace)
+
+        if self.disk_write_trace is not None:
+            if isinstance(self.disk_write_trace, (list, tuple)):
+                self.disk_write_trace = [
+                    float(x) for x in self.disk_write_trace
+                ]
+
+                if self.duration <= 0 and len(self.disk_write_trace) > 0:
+                    self.duration = len(self.disk_write_trace)
+
+        # Initialize disk demands from the first available trace samples.
+        if (
+            self.disk_read_demand == 0.0
+            and self.disk_read_trace
+        ):
+            self.disk_read_demand = float(self.disk_read_trace[0])
+
+        if (
+            self.disk_write_demand == 0.0
+            and self.disk_write_trace
+        ):
+            self.disk_write_demand = float(self.disk_write_trace[0])
+
+        if self.disk_io_demand == 0.0:
+            self.disk_io_demand = (
+                self.disk_read_demand + self.disk_write_demand
+            )
+
+        if self.remaining_duration == 0:
+            self.remaining_duration = self.duration
+
+    @property
+    def current_cpu_utilization(self) -> Optional[float]:
+        """Return the current CPU utilization percentage."""
+
+        if self.cpu_trace is None or len(self.cpu_trace) == 0:
+            return None
+
+        if self.loop_trace:
+            idx = self.current_sample_index % len(self.cpu_trace)
+            return self.cpu_trace[idx]
+
+        if self.current_sample_index < len(self.cpu_trace):
+            return self.cpu_trace[self.current_sample_index]
+
+        return None
+
+    @property
+    def current_actual_cpu(self) -> float:
+        """Return actual CPU capacity currently utilized."""
+
+        util = self.current_cpu_utilization
+
+        if util is not None:
+            return self.cpu_demand * (util / 100.0)
+
+        return float(self.cpu_demand)
+
+    @property
+    def current_disk_read(self) -> Optional[float]:
+        """Return current disk read throughput in KB/s."""
+
+        if self.disk_read_trace:
+            if self.loop_trace:
+                idx = self.current_sample_index % len(self.disk_read_trace)
+                return self.disk_read_trace[idx]
+
+            if self.current_sample_index < len(self.disk_read_trace):
+                return self.disk_read_trace[self.current_sample_index]
+
+            return None
+
+        return float(self.disk_read_demand)
+
+    @property
+    def current_disk_write(self) -> Optional[float]:
+        """Return current disk write throughput in KB/s."""
+
+        if self.disk_write_trace:
+            if self.loop_trace:
+                idx = self.current_sample_index % len(self.disk_write_trace)
+                return self.disk_write_trace[idx]
+
+            if self.current_sample_index < len(self.disk_write_trace):
+                return self.disk_write_trace[self.current_sample_index]
+
+            return None
+
+        return float(self.disk_write_demand)
+
+    @property
+    def current_total_disk_io(self) -> float:
+        """Return combined disk read and write throughput."""
+
+        read = self.current_disk_read
+        write = self.current_disk_write
+
+        if read is None and write is None:
+            return float(self.disk_io_demand)
+
+        return float((read or 0.0) + (write or 0.0))
+
+    @property
+    def disk_read_throughput(self) -> float:
+        """Alias for current disk read throughput."""
+
+        value = self.current_disk_read
+        return (
+            float(value)
+            if value is not None
+            else float(self.disk_read_demand)
+        )
+
+    @property
+    def disk_write_throughput(self) -> float:
+        """Alias for current disk write throughput."""
+
+        value = self.current_disk_write
+        return (
+            float(value)
+            if value is not None
+            else float(self.disk_write_demand)
+        )
+
+    @property
+    def total_disk_io(self) -> float:
+        """Alias for current total disk I/O."""
+
+        return self.current_total_disk_io
+
+    @property
+    def total_disk_io_demand(self) -> float:
+        """Return reserved disk I/O demand."""
+
+        return float(self.disk_io_demand)
+
+    @property
+    def current_timestamp(self) -> Optional[int]:
+        """Return the current observation timestamp in milliseconds."""
+
+        if self.timestamps:
+            if self.loop_trace:
+                idx = self.current_sample_index % len(self.timestamps)
+                return self.timestamps[idx]
+
+            if self.current_sample_index < len(self.timestamps):
+                return self.timestamps[self.current_sample_index]
+
+        return None
+
+    @property
+    def has_trace(self) -> bool:
+        """Check whether the VM has a CPU trace."""
+
+        return self.cpu_trace is not None and len(self.cpu_trace) > 0
+
+    @property
+    def is_trace_finished(self) -> bool:
+        """Check whether all CPU trace samples have been consumed."""
+
+        if self.cpu_trace is None:
+            return False
+
+        if self.loop_trace:
+            return False
+
+        return self.current_sample_index >= len(self.cpu_trace)
+
+    @property
+    def total_trace_samples(self) -> int:
+        """Return the total number of CPU trace samples."""
+
+        return len(self.cpu_trace) if self.cpu_trace is not None else 0
+
+    @property
+    def remaining_trace_samples(self) -> int:
+        """Return the number of remaining CPU trace samples."""
+
+        if self.cpu_trace is None:
+            return 0
+
+        if self.loop_trace:
+            return self.remaining_duration
+
+        return max(
+            0,
+            len(self.cpu_trace) - self.current_sample_index
+        )
+
+    def tick(self) -> bool:
+        """Advance VM execution by one simulation time step."""
+
+        if self.cpu_trace is not None:
+            if self.loop_trace and len(self.cpu_trace) > 0:
+                self.current_sample_index += 1
+
+            elif self.current_sample_index < len(self.cpu_trace):
+                self.current_sample_index += 1
+
+        self.remaining_duration -= 1
+
+        return not self.is_finished()
+
+    def is_finished(self) -> bool:
+        """Check whether the VM has completed its execution."""
+
+        if self.cpu_trace is not None and not self.loop_trace:
+            if self.current_sample_index >= len(self.cpu_trace):
+                return True
+
+        return self.remaining_duration <= 0
+
+    def reset(self) -> None:
+        """Reset VM duration and trace position."""
+
+        self.remaining_duration = self.duration
+        self.current_sample_index = 0
+
+    @classmethod
+    def from_trace(
+        cls,
+        trace: Union["VMTrace", List[float]],
+        vm_id: Optional[Union[int, str]] = None,
+        cpu_demand: int = 2,
+        ram_demand: int = 4,
+        disk_io_demand: Optional[float] = None,
+        disk_read_demand: Optional[float] = None,
+        disk_write_demand: Optional[float] = None,
+        arrival_time: int = 0,
+        duration: Optional[int] = None,
+        loop_trace: bool = False,
+    ) -> "VM":
+        """Create a VM using a real CPU trace and optional disk traces."""
+
+        trace_id = None
+        disk_read_samples = None
+        disk_write_samples = None
+        timestamps = None
+
+        if hasattr(trace, "cpu_samples"):
+            samples = list(trace.cpu_samples)
+            trace_id = str(trace.vm_id)
+
+            if vm_id is None:
+                vm_id = trace.vm_id
+
+            if getattr(trace, "disk_read_samples", None) is not None:
+                disk_read_samples = [
+                    float(x) for x in trace.disk_read_samples
+                ]
+
+            if getattr(trace, "disk_write_samples", None) is not None:
+                disk_write_samples = [
+                    float(x) for x in trace.disk_write_samples
+                ]
+
+            if getattr(trace, "timestamps", None) is not None:
+                timestamps = list(trace.timestamps)
+
+        else:
+            samples = [float(s) for s in trace]
+
+        if vm_id is None:
+            vm_id = "vm_0"
+
+        trace_len = len(samples)
+
+        dur = (
+            duration
+            if duration is not None and duration > 0
+            else trace_len
+        )
+
+        read_demand = (
+            disk_read_demand
+            if disk_read_demand is not None
+            else 0.0
+        )
+
+        write_demand = (
+            disk_write_demand
+            if disk_write_demand is not None
+            else 0.0
+        )
+
+        io_demand = (
+            disk_io_demand
+            if disk_io_demand is not None
+            else 0.0
+        )
+
+        return cls(
+            vm_id=vm_id,
+            cpu_demand=cpu_demand,
+            ram_demand=ram_demand,
+            arrival_time=arrival_time,
+            duration=dur,
+            remaining_duration=dur,
+            cpu_trace=samples,
+            current_sample_index=0,
+            trace_id=trace_id,
+            loop_trace=loop_trace,
+            disk_read_demand=read_demand,
+            disk_write_demand=write_demand,
+            disk_io_demand=io_demand,
+            disk_read_trace=disk_read_samples,
+            disk_write_trace=disk_write_samples,
+            timestamps=timestamps,
+        )
+
+
+class WorkloadGenerator:
+    """Generate deterministic synthetic VM workloads."""
+
+    def __init__(
+        self,
+        seed: int = 42,
+        total_time_steps: int = 100,
+        arrival_rate_lambda: float = 2.0,
+        cpu_options: Optional[List[int]] = None,
+        ram_options: Optional[List[int]] = None,
+        duration_min: int = 5,
+        duration_max: int = 25,
+        disk_options: Optional[List[float]] = None,
+    ):
+        self.seed = seed
+        self.total_time_steps = total_time_steps
+        self.arrival_rate_lambda = arrival_rate_lambda
+        self.cpu_options = cpu_options or [1, 2, 4, 8]
+        self.ram_options = ram_options or [2, 4, 8, 16]
+        self.duration_min = duration_min
+        self.duration_max = duration_max
+        self.disk_options = disk_options
+
+    def generate_workload(self) -> List[VM]:
+        """Generate synthetic VMs across the configured time steps."""
+
+        rng = np.random.default_rng(self.seed)
+        vms: List[VM] = []
+        vm_counter = 0
+
+        for t in range(self.total_time_steps):
+            num_arrivals = rng.poisson(
+                lam=self.arrival_rate_lambda
+            )
+
+            for _ in range(num_arrivals):
+                cpu = int(rng.choice(self.cpu_options))
+                ram = int(rng.choice(self.ram_options))
+
+                duration = int(
+                    rng.integers(
+                        self.duration_min,
+                        self.duration_max + 1
+                    )
+                )
+
+                if self.disk_options:
+                    disk_io = float(rng.choice(self.disk_options))
+                    disk_read = float(round(disk_io * 0.4, 2))
+                    disk_write = float(round(disk_io * 0.6, 2))
+
+                else:
+                    disk_read = float(cpu * 2000.0)
+                    disk_write = float(cpu * 3000.0)
+                    disk_io = disk_read + disk_write
+
+                vm = VM(
+                    vm_id=vm_counter,
+                    cpu_demand=cpu,
+                    ram_demand=ram,
+                    arrival_time=t,
+                    duration=duration,
+                    remaining_duration=duration,
+                    disk_read_demand=disk_read,
+                    disk_write_demand=disk_write,
+                    disk_io_demand=disk_io,
+                )
+
+                vms.append(vm)
+                vm_counter += 1
+
+        return vms
+
+    def generate_schedule_by_step(
+        self,
+        total_time_steps: Optional[int] = None,
+    ) -> Dict[int, List[VM]]:
+        """Generate a mapping of simulation steps to arriving VMs."""
+
+        all_vms = self.generate_workload()
+
+        steps = (
+            total_time_steps
+            if total_time_steps is not None
+            else self.total_time_steps
+        )
+
+        if steps <= 0:
+            raise ValueError(
+                "total_time_steps must be greater than zero."
+            )
+
+        schedule: Dict[int, List[VM]] = {
+            t: [] for t in range(steps)
+        }
+
+        for vm in all_vms:
+            if vm.arrival_time in schedule:
+                schedule[vm.arrival_time].append(vm)
+
+        return schedule
+
+    @staticmethod
+    def reset_schedule(
+        schedule: Dict[int, List[VM]]
+    ) -> Dict[int, List[VM]]:
+        """Reset all VMs in a synthetic workload schedule."""
+
+        for vms in schedule.values():
+            for vm in vms:
+                vm.reset()
+
+        return schedule
+
+
+class TraceWorkloadGenerator:
+    """Generate reproducible workloads from real CPU utilization traces.
+
+    Every input trace is converted into exactly one VM.
+
+    Arrival model:
+        A fixed number of traces must be distributed over a fixed number
+        of simulation steps. Independent Poisson arrivals could leave
+        traces unassigned or require an unrealistic final-step overflow.
+
+        Instead, Poisson-generated weights are used to distribute the
+        fixed number of VMs across the available time steps. A multinomial
+        allocation guarantees that every trace is assigned exactly once.
+
+    This is a fixed-population, Poisson-weighted arrival model, not an
+    unconstrained Poisson arrival process.
+    """
+
+    def __init__(
+        self,
+        traces: List[Union["VMTrace", List[float]]],
+        cpu_options: Optional[List[int]] = None,
+        ram_options: Optional[List[int]] = None,
+        arrival_rate_lambda: float = 2.0,
+        max_arrival_time: int = 50,
+        seed: int = 42,
+    ):
+        self.traces = traces
+        self.cpu_options = cpu_options or [1, 2, 4, 8]
+        self.ram_options = ram_options or [2, 4, 8, 16]
+        self.arrival_rate_lambda = arrival_rate_lambda
+        self.max_arrival_time = max_arrival_time
+        self.seed = seed
+
+        if self.arrival_rate_lambda < 0:
+            raise ValueError(
+                "arrival_rate_lambda cannot be negative."
+            )
+
+    def _generate_arrival_times(
+        self,
+        total_traces: int,
+        total_steps: int,
+        rng: np.random.Generator,
+    ) -> np.ndarray:
+        """Allocate every trace to a valid simulation step."""
+
+        if total_traces == 0:
+            return np.array([], dtype=int)
+
+        if total_steps <= 0:
+            raise ValueError(
+                "The number of simulation steps must be positive."
+            )
+
+        if self.arrival_rate_lambda == 0:
+            # Even distribution when Poisson weighting is disabled.
+            counts = np.full(
+                total_steps,
+                total_traces // total_steps,
+                dtype=int,
+            )
+
+            remainder = total_traces % total_steps
+
+            if remainder > 0:
+                selected_steps = rng.permutation(total_steps)[:remainder]
+                counts[selected_steps] += 1
+
+        else:
+            # Generate a Poisson weight for each valid time step.
+            weights = rng.poisson(
+                lam=self.arrival_rate_lambda,
+                size=total_steps,
+            ).astype(float)
+
+            # Extremely unlikely, but handle the all-zero case safely.
+            if weights.sum() == 0:
+                weights = np.ones(total_steps, dtype=float)
+
+            probabilities = weights / weights.sum()
+
+            # Allocate the fixed population across all time steps.
+            # The sum of counts is always exactly total_traces.
+            counts = rng.multinomial(
+                total_traces,
+                probabilities,
+            )
+
+        arrival_times = np.repeat(
+            np.arange(total_steps, dtype=int),
+            counts,
+        )
+
+        # Shuffle so that trace ordering does not determine arrival order.
+        rng.shuffle(arrival_times)
+
+        return arrival_times
+
+    def generate_workload(
+        self,
+        total_time_steps: Optional[int] = None,
+    ) -> List[VM]:
+        """Create exactly one VM for each input trace."""
+
+        rng = np.random.default_rng(self.seed)
+        vms: List[VM] = []
+
+        total_traces = len(self.traces)
+
+        if total_traces == 0:
+            return vms
+
+        total_steps = (
+            total_time_steps
+            if total_time_steps is not None
+            else self.max_arrival_time
+        )
+
+        if total_steps <= 0:
+            raise ValueError(
+                "total_time_steps must be greater than zero."
+            )
+
+        arrival_times = self._generate_arrival_times(
+            total_traces=total_traces,
+            total_steps=total_steps,
+            rng=rng,
+        )
+
+        for idx, trace in enumerate(self.traces):
+            cpu = int(rng.choice(self.cpu_options))
+            ram = int(rng.choice(self.ram_options))
+
+            vm = VM.from_trace(
+                trace=trace,
+                vm_id=getattr(trace, "vm_id", f"vm_{idx}"),
+                cpu_demand=cpu,
+                ram_demand=ram,
+                arrival_time=int(arrival_times[idx]),
+            )
+
+            vms.append(vm)
+
+        vms.sort(
+            key=lambda vm: (
+                vm.arrival_time,
+                str(vm.vm_id),
+            )
+        )
+
+        if len(vms) != total_traces:
+            raise RuntimeError(
+                "Trace workload generation lost one or more VMs."
+            )
+
+        return vms
+
+    def generate_schedule_by_step(
+        self,
+        total_time_steps: Optional[int] = None,
+    ) -> Dict[int, List[VM]]:
+        """Generate a schedule containing every trace exactly once."""
+
+        steps = (
+            total_time_steps
+            if total_time_steps is not None
+            else self.max_arrival_time
+        )
+
+        if steps <= 0:
+            raise ValueError(
+                "total_time_steps must be greater than zero."
+            )
+
+        all_vms = self.generate_workload(
+            total_time_steps=steps
+        )
+
+        schedule: Dict[int, List[VM]] = {
+            t: [] for t in range(steps)
+        }
+
+        for vm in all_vms:
+            if not 0 <= vm.arrival_time < steps:
+                raise ValueError(
+                    f"VM {vm.vm_id} has invalid arrival time "
+                    f"{vm.arrival_time} for {steps} steps."
+                )
+
+            schedule[vm.arrival_time].append(vm)
+
+        scheduled_count = sum(
+            len(vms) for vms in schedule.values()
+        )
+
+        if scheduled_count != len(self.traces):
+            raise RuntimeError(
+                f"Workload scheduling mismatch: "
+                f"{len(self.traces)} traces loaded, "
+                f"but {scheduled_count} VMs scheduled."
+            )
+
+        return schedule
+
+    @staticmethod
+    def reset_schedule(
+        schedule: Dict[int, List[VM]]
+    ) -> Dict[int, List[VM]]:
+        """Reset all VMs for clean episode re-execution."""
+
+        for vms in schedule.values():
+            for vm in vms:
+                vm.reset()
+
+        return schedule
+"""Simulation engine for ThermoPlace.
+
+Coordinates the discrete-time execution loop:
+1. Releasing finished VMs from hosts.
+2. Dispatching newly arriving VMs to the placement strategy under CPU/RAM constraints.
+3. Updating simulated thermal state via the analytical RC thermal model.
+4. Logging metrics and telemetry at each step.
+
+Placement strategy lifecycle hooks are called at well-defined points so that
+strategies such as Q-Learning can observe pre- and post-thermal states and
+compute reward-based updates at the correct moment.
+"""
+
+from typing import Dict, List, Optional
+from src.datacenter import DataCenter, Host
+from src.workload import VM, WorkloadGenerator
+from src.thermal import ThermalModel, ThermalConfig
+from src.placement.base import BasePlacementStrategy
+from src.metrics import MetricsCollector
+from src.diagnostics import analyze_vm_rejection
+
+
+class Simulator:
+    """Discrete-time thermal-aware data center simulator."""
+
+    def __init__(
+        self,
+        datacenter: DataCenter,
+        thermal_model: Optional[ThermalModel] = None,
+        thermal_config: Optional[ThermalConfig] = None,
+    ):
+        self.datacenter = datacenter
+        self.thermal_model = thermal_model or ThermalModel(thermal_config or ThermalConfig())
+        self.current_step: int = 0
+
+    def step(
+        self,
+        time_step: int,
+        arriving_vms: List[VM],
+        strategy: BasePlacementStrategy,
+        metrics: MetricsCollector,
+    ) -> None:
+        """Executes a single discrete simulation time step.
+
+        Lifecycle:
+        1. Tick and release departing VMs from hosts.
+        2. Notify strategy that the step is beginning.
+        3. Attempt placement for all newly arriving VMs using the strategy.
+           After each placement attempt, notify the strategy of the outcome.
+        4. Step thermal model forward across all racks and hosts.
+        5. Notify strategy that the step has ended (post-thermal observations
+           are available here â€” used by Q-Learning for reward calculation and
+           Q-table updates).
+        6. Record telemetry snapshot.
+
+        Args:
+            time_step: Integer index of current time step.
+            arriving_vms: List of VM instances arriving at this time step.
+            strategy: Placement algorithm to decide host allocation.
+            metrics: MetricsCollector to record step telemetry.
+        """
+        # 1. Tick active VMs and release finished ones
+        for host in self.datacenter.hosts:
+            finished_vm_ids = []
+            for vm_id, vm in host.allocated_vms.items():
+                vm.tick()
+                if vm.is_finished():
+                    finished_vm_ids.append(vm_id)
+
+            for vm_id in finished_vm_ids:
+                host.release(vm_id)
+
+        # 2. Notify strategy that a new step is beginning
+        strategy.on_step_begin(
+            time_step=time_step,
+            arriving_vms=arriving_vms,
+            datacenter=self.datacenter,
+        )
+
+        # 3. Place arriving VMs
+        placed_count = 0
+        rejected_count = 0
+        disk_rejected_count = 0
+
+        for vm in arriving_vms:
+            selected_host = strategy.select_host(vm, self.datacenter)
+            active_fs = getattr(strategy, "feature_set", "cpu_ram")
+            if selected_host is not None and selected_host.allocate(vm, feature_set=active_fs):
+                placed = True
+                placed_count += 1
+            else:
+                placed = False
+                selected_host = None
+                rejected_count += 1
+                diag = analyze_vm_rejection(
+                    vm=vm,
+                    datacenter=self.datacenter,
+                    time_step=time_step,
+                    algorithm=strategy.name,
+                    feature_set=active_fs,
+                )
+                metrics.record_rejection_diagnostic(diag)
+                if diag.disk_involved:
+                    disk_rejected_count += 1
+
+            # Notify strategy of the outcome (pre-thermal)
+            strategy.on_placement_outcome(
+                vm=vm,
+                host=selected_host,
+                placed=placed,
+                time_step=time_step,
+                datacenter=self.datacenter,
+            )
+
+        # 4. Update simulated thermal dynamics (once per time step)
+        self.thermal_model.update_datacenter(self.datacenter, dt=1.0)
+
+        # 5. Notify strategy that the step has ended (post-thermal)
+        strategy.on_step_end(
+            time_step=time_step,
+            datacenter=self.datacenter,
+            thermal_model=self.thermal_model,
+        )
+
+        # 6. Telemetry collection
+        metrics.record_step(
+            time_step=time_step,
+            datacenter=self.datacenter,
+            vms_arrived_this_step=len(arriving_vms),
+            vms_placed_this_step=placed_count,
+            vms_rejected_this_step=rejected_count,
+            disk_rejected_this_step=disk_rejected_count,
+        )
+
+        self.current_step += 1
+
+    def run(
+        self,
+        workload_schedule: Dict[int, List[VM]],
+        strategy: BasePlacementStrategy,
+        total_steps: Optional[int] = None,
+    ) -> MetricsCollector:
+        """Executes a full simulation run given a pre-generated workload schedule.
+
+        Args:
+            workload_schedule: Mapping of time_step -> list of arriving VMs.
+            strategy: Placement strategy instance (e.g. FirstFitPlacement).
+            total_steps: Optional total steps override.
+
+        Returns:
+            MetricsCollector containing complete telemetry and summary statistics.
+        """
+        metrics = MetricsCollector(
+            algorithm_name=strategy.name,
+            thermal_model=self.thermal_model,
+        )
+
+        steps_to_run = total_steps or max(workload_schedule.keys(), default=0) + 1
+
+        for t in range(steps_to_run):
+            arriving = workload_schedule.get(t, [])
+            self.step(
+                time_step=t,
+                arriving_vms=arriving,
+                strategy=strategy,
+                metrics=metrics,
+            )
+
+        strategy.on_simulation_end(datacenter=self.datacenter)
+        return metrics
+
+    def reset(
+        self,
+        initial_temp: Optional[float] = None,
+        workload_schedule: Optional[Dict[int, List[VM]]] = None,
+    ) -> None:
+        """Resets the simulator and data center to fresh initial state.
+
+        Args:
+            initial_temp: Optional temperature override in Celsius for data center hosts.
+            workload_schedule: Optional workload schedule mapping whose VMs will be reset
+                to their initial durations and trace offsets.
+        """
+        self.current_step = 0
+        self.datacenter.reset(initial_temp)
+        if workload_schedule is not None:
+            self.reset_workload(workload_schedule)
+
+    @staticmethod
+    def reset_workload(workload_schedule: Dict[int, List[VM]]) -> None:
+        """Resets all VM entities in a workload schedule to their initial state.
+
+        Ensures chronological sample pointers and durations are reset so the trace
+        can be safely replayed across multiple simulation episodes.
+        """
+        for vm_list in workload_schedule.values():
+            for vm in vm_list:
+                vm.reset()

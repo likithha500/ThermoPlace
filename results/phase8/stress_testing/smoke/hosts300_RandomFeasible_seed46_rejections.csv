@@ -1,0 +1,25 @@
+simulation_step,vm_id,placement_algorithm,feature_set,rejection_category,cpu_demand,ram_demand,disk_demand_kbps,total_available_cpu,total_available_ram_gb,total_available_disk_kbps,max_host_available_cpu,max_host_available_ram_gb,max_host_available_disk_kbps,hosts_satisfying_cpu,hosts_satisfying_ram,hosts_satisfying_disk,hosts_satisfying_all,fragmentation_indicator,aggregate_exhaustion_indicator,oversized_vm_indicator,cpu_involved,ram_involved,disk_involved
+925,234,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,2,0.0,599,10788,29673484.3185,7,60,100000.0,0,296,300,0,1,0,0,1,1,0
+926,463,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,2,12.4667,594,10764,29673454.0518,7,60,100000.0,0,296,300,0,1,0,0,1,1,0
+930,439,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,16,12.4667,591,10752,29673443.1852,7,60,100000.0,0,280,300,0,1,0,0,1,1,0
+938,595,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,4,111.4,571,10638,29673402.3852,7,60,100000.0,0,293,300,0,1,0,0,1,1,0
+938,65,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,2,14.2667,571,10638,29673402.3852,7,60,100000.0,0,296,300,0,1,0,0,1,1,0
+938,651,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,4,2.1333,571,10638,29673402.3852,7,60,100000.0,0,293,300,0,1,0,0,1,1,0
+957,266,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,16,1.6667,530,10508,29670249.2518,7,60,100000.0,0,275,300,0,1,0,0,1,1,0
+957,627,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,4,43.7333,530,10508,29670249.2518,7,60,100000.0,0,292,300,0,1,0,0,1,1,0
+957,857,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,8,0.9333,530,10508,29670249.2518,7,60,100000.0,0,290,300,0,1,0,0,1,1,0
+961,501,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,2,12.0667,527,10504,29670236.5185,7,60,100000.0,0,296,300,0,1,0,0,1,1,0
+962,221,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,8,0.0,527,10504,29670236.5185,7,60,100000.0,0,290,300,0,1,0,0,1,1,0
+963,1104,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,16,1.0,523,10502,29669846.5185,7,60,100000.0,0,276,300,0,1,0,0,1,1,0
+964,964,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,4,1.8,521,10490,29669826.5852,7,60,100000.0,0,292,300,0,1,0,0,1,1,0
+973,406,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,2,17.4667,504,10440,29669186.9852,7,60,100000.0,0,296,300,0,1,0,0,1,1,0
+976,1090,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,4,0.6,495,10408,29646125.5518,7,60,100000.0,0,292,300,0,1,0,0,1,1,0
+976,536,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,4,0.0,490,10402,29646125.1518,7,60,100000.0,0,292,300,0,1,0,0,1,1,0
+976,897,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,8,6.0,486,10394,29646125.1518,7,60,100000.0,0,289,300,0,1,0,0,1,1,0
+981,1163,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,16,0.1333,479,10376,29646112.5518,7,60,100000.0,0,272,300,0,1,0,0,1,1,0
+983,1221,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,8,3.3333,476,10352,29646104.1518,7,60,100000.0,0,288,300,0,1,0,0,1,1,0
+988,486,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,16,12.6667,458,10280,29638527.8518,7,60,100000.0,0,270,300,0,1,0,0,1,1,0
+991,1245,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,2,0.0,455,10256,29638527.3852,7,60,100000.0,0,296,300,0,1,0,0,1,1,0
+995,376,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,8,9.6,450,10230,29638514.9185,7,60,100000.0,0,288,300,0,1,0,0,1,1,0
+997,1184,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,4,0.2,448,10228,29638514.9185,7,60,100000.0,0,292,300,0,1,0,0,1,1,0
+997,34,Random-Feasible,cpu_ram_disk,CPU capacity rejection,8,4,0.3333,448,10228,29638514.9185,7,60,100000.0,0,292,300,0,1,0,0,1,1,0

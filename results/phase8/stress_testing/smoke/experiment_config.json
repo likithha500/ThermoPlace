@@ -1,0 +1,72 @@
+{
+  "scenarios": {
+    "reference": [
+      25,
+      200,
+      1000
+    ],
+    "ambient30": [
+      30,
+      200,
+      1000
+    ],
+    "ambient35": [
+      35,
+      200,
+      1000
+    ],
+    "ambient40": [
+      40,
+      200,
+      1000
+    ],
+    "hosts100": [
+      25,
+      100,
+      1000
+    ],
+    "hosts300": [
+      25,
+      300,
+      1000
+    ],
+    "hosts400": [
+      25,
+      400,
+      1000
+    ],
+    "arrival750": [
+      25,
+      200,
+      750
+    ],
+    "arrival500": [
+      25,
+      200,
+      500
+    ]
+  },
+  "seeds": [
+    46
+  ],
+  "models": {
+    "Q42": [
+      42,
+      "87ea23c4dc834738b52951499aebc9d9c3f56c9cb7a27555e93cca9656fa73d5"
+    ],
+    "Q45": [
+      45,
+      "dc6b49c39085b71ae6ade99641aa7b653da8fd26752df3c825d9d38fa7dcf272"
+    ]
+  },
+  "features": "cpu_ram_disk",
+  "steps": 1000,
+  "cpu": 16,
+  "ram": 64,
+  "disk": 100000,
+  "hotspot": 75,
+  "arrival_lambda": 2,
+  "git": "c14ad46e38012e8d1c5406905c1bcbe638f8716e",
+  "runner_hash": "1dcfa06aeb09478bc7c5623915e2bb5b1c7ac086ee13d51f111747e2822b344a",
+  "scope": "same trace pool; frozen policy topology transfer"
+}

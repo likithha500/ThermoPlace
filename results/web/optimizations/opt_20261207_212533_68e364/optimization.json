@@ -1,0 +1,368 @@
+{
+  "opt_id": "opt_20261207_212533_68e364",
+  "name": "Optimization (q_learning \u00b7 grid \u00b7 2 configs)",
+  "created_at": "2026-12-07T21:25:33",
+  "status": "completed",
+  "progress": 1.0,
+  "completed_trials": 2,
+  "total_trials": 2,
+  "message": "Optimization complete (2 configurations evaluated)",
+  "error": null,
+  "request": {
+    "name": null,
+    "search_strategy": "grid",
+    "objectives": [
+      "energy_kwh",
+      "thermal_imbalance",
+      "rejection_rate"
+    ],
+    "algorithm": "q_learning",
+    "base_config": {
+      "name": null,
+      "dataset_id": "bitbrains_faststorage_2013_8",
+      "max_vms": 15,
+      "arrival_rate": 2.0,
+      "steps": 25,
+      "seed": 42,
+      "racks": 2,
+      "hosts_per_rack": 2,
+      "cpu_per_host": 16,
+      "ram_per_host": 64,
+      "disk_io_per_host": 100000.0,
+      "feature_set": "cpu_ram_disk",
+      "ambient_temp": 25.0,
+      "warm_threshold": 65.0,
+      "hotspot_threshold": 75.0,
+      "thermal_resistance": 0.13,
+      "thermal_tau": 5.0,
+      "recirculation_alpha": 0.003,
+      "slot_height_beta": 0.5,
+      "idle_power_w": 150.0,
+      "max_power_w": 350.0,
+      "step_interval_minutes": 5.0,
+      "algorithm": "q_learning",
+      "q_learning_mode": "eval",
+      "checkpoint_id": null,
+      "episodes": 5,
+      "learning_rate": 0.1,
+      "discount_factor": 0.95,
+      "initial_epsilon": 1.0,
+      "min_epsilon": 0.05,
+      "epsilon_decay": 0.995,
+      "reward_weights": {
+        "w_success": 10.0,
+        "w_reject": 10.0,
+        "w_util": 0.0,
+        "w_resource_balance": 1.5,
+        "w_overload": 2.5,
+        "overload_threshold": 0.85,
+        "w_energy": 1.0,
+        "w_temp": 4.0,
+        "w_temp_delta": 2.0,
+        "w_new_hotspot": 15.0,
+        "w_hotspot_active": 5.0,
+        "w_imbalance": 3.0,
+        "w_disk_penalty": 2.0,
+        "disk_saturation_threshold": 0.8
+      }
+    },
+    "learning_rates": [
+      0.05,
+      0.1
+    ],
+    "discount_factors": [
+      0.95
+    ],
+    "initial_epsilons": [
+      1.0
+    ],
+    "epsilon_decays": [
+      0.99
+    ],
+    "w_temp_values": [
+      4.0
+    ],
+    "w_imbalance_values": [
+      3.0
+    ],
+    "w_new_hotspot_values": [
+      15.0
+    ],
+    "w_energy_values": [
+      1.0
+    ],
+    "w_resource_balance_values": [
+      1.5
+    ],
+    "w_disk_penalty_values": [
+      2.0
+    ],
+    "max_configurations": 2,
+    "train_episodes": 2,
+    "train_seed": 42,
+    "eval_seeds": [
+      101
+    ]
+  },
+  "trials": [
+    {
+      "trial_id": "trial_01",
+      "params": {
+        "alpha": 0.05,
+        "gamma": 0.95,
+        "initial_epsilon": 1.0,
+        "epsilon_decay": 0.99,
+        "w_temp": 4.0,
+        "w_imbalance": 3.0,
+        "w_new_hotspot": 15.0,
+        "w_energy": 1.0,
+        "w_resource_balance": 1.5,
+        "w_disk_penalty": 2.0
+      },
+      "checkpoint_ref": "results/web/optimizations/opt_20261207_212533_68e364/trial_01/q_table.json",
+      "training_summary": {
+        "episodes": 2,
+        "final_training_reward": 92.3857,
+        "q_table_entries": 28,
+        "history": [
+          {
+            "episode": 1,
+            "cumulative_reward": 107.0492,
+            "avg_reward_per_decision": 7.1366,
+            "successful_placements": 15,
+            "rejected_vms": 0,
+            "total_hotspots": 0,
+            "max_host_temperature": 48.59,
+            "avg_host_temperature": 42.75,
+            "thermal_imbalance": 0.7172,
+            "avg_cpu_utilization": 0.4412,
+            "avg_ram_utilization": 0.2322,
+            "epsilon": 0.99,
+            "q_table_entries": 15,
+            "avg_disk_io_utilization": 0.0256,
+            "avg_disk_read_throughput": 0.71,
+            "avg_disk_write_throughput": 1307.55,
+            "disk_rejected_vms": 0,
+            "disk_capacity_violations": 0
+          },
+          {
+            "episode": 2,
+            "cumulative_reward": 92.3857,
+            "avg_reward_per_decision": 6.159,
+            "successful_placements": 14,
+            "rejected_vms": 1,
+            "total_hotspots": 0,
+            "max_host_temperature": 48.46,
+            "avg_host_temperature": 42.75,
+            "thermal_imbalance": 0.6711,
+            "avg_cpu_utilization": 0.4213,
+            "avg_ram_utilization": 0.2297,
+            "epsilon": 0.9801,
+            "q_table_entries": 28,
+            "avg_disk_io_utilization": 0.0256,
+            "avg_disk_read_throughput": 0.71,
+            "avg_disk_write_throughput": 1307.55,
+            "disk_rejected_vms": 0,
+            "disk_capacity_violations": 0
+          }
+        ]
+      },
+      "seed_results": [
+        {
+          "eval_seed": 101,
+          "acceptance_rate": 1.0,
+          "rejection_rate": 0.0,
+          "total_placed_vms": 15,
+          "total_rejected_vms": 0,
+          "average_cpu_utilization": 0.248125,
+          "average_ram_utilization": 0.21875,
+          "average_disk_io_utilization": 0.031990319999999996,
+          "resource_imbalance_score": 0.09571733187847366,
+          "peak_temperature_c": 48.18566078632973,
+          "average_thermal_imbalance_std": 0.7403431052768253,
+          "cumulative_hotspot_events": 0,
+          "average_total_power_w": 611.5766666666666,
+          "energy_kwh": 1.2741180555555554,
+          "cumulative_reward": 114.56923126875557
+        }
+      ],
+      "metrics": {
+        "acceptance_rate": 1.0,
+        "rejection_rate": 0.0,
+        "total_placed_vms": 15.0,
+        "total_rejected_vms": 0.0,
+        "average_cpu_utilization": 0.2481,
+        "average_ram_utilization": 0.2188,
+        "average_disk_io_utilization": 0.032,
+        "resource_imbalance_score": 0.0957,
+        "peak_temperature_c": 48.19,
+        "average_thermal_imbalance_std": 0.7403,
+        "cumulative_hotspot_events": 0.0,
+        "average_total_power_w": 611.58,
+        "energy_kwh": 1.27412,
+        "cumulative_reward": 114.569
+      },
+      "execution_time_s": 0.172,
+      "pareto_optimal": true,
+      "composite_score": 0.0,
+      "rank": 1
+    },
+    {
+      "trial_id": "trial_02",
+      "params": {
+        "alpha": 0.1,
+        "gamma": 0.95,
+        "initial_epsilon": 1.0,
+        "epsilon_decay": 0.99,
+        "w_temp": 4.0,
+        "w_imbalance": 3.0,
+        "w_new_hotspot": 15.0,
+        "w_energy": 1.0,
+        "w_resource_balance": 1.5,
+        "w_disk_penalty": 2.0
+      },
+      "checkpoint_ref": "results/web/optimizations/opt_20261207_212533_68e364/trial_02/q_table.json",
+      "training_summary": {
+        "episodes": 2,
+        "final_training_reward": 92.3857,
+        "q_table_entries": 28,
+        "history": [
+          {
+            "episode": 1,
+            "cumulative_reward": 107.0492,
+            "avg_reward_per_decision": 7.1366,
+            "successful_placements": 15,
+            "rejected_vms": 0,
+            "total_hotspots": 0,
+            "max_host_temperature": 48.59,
+            "avg_host_temperature": 42.75,
+            "thermal_imbalance": 0.7172,
+            "avg_cpu_utilization": 0.4412,
+            "avg_ram_utilization": 0.2322,
+            "epsilon": 0.99,
+            "q_table_entries": 15,
+            "avg_disk_io_utilization": 0.0256,
+            "avg_disk_read_throughput": 0.71,
+            "avg_disk_write_throughput": 1307.55,
+            "disk_rejected_vms": 0,
+            "disk_capacity_violations": 0
+          },
+          {
+            "episode": 2,
+            "cumulative_reward": 92.3857,
+            "avg_reward_per_decision": 6.159,
+            "successful_placements": 14,
+            "rejected_vms": 1,
+            "total_hotspots": 0,
+            "max_host_temperature": 48.46,
+            "avg_host_temperature": 42.75,
+            "thermal_imbalance": 0.6711,
+            "avg_cpu_utilization": 0.4213,
+            "avg_ram_utilization": 0.2297,
+            "epsilon": 0.9801,
+            "q_table_entries": 28,
+            "avg_disk_io_utilization": 0.0256,
+            "avg_disk_read_throughput": 0.71,
+            "avg_disk_write_throughput": 1307.55,
+            "disk_rejected_vms": 0,
+            "disk_capacity_violations": 0
+          }
+        ]
+      },
+      "seed_results": [
+        {
+          "eval_seed": 101,
+          "acceptance_rate": 1.0,
+          "rejection_rate": 0.0,
+          "total_placed_vms": 15,
+          "total_rejected_vms": 0,
+          "average_cpu_utilization": 0.248125,
+          "average_ram_utilization": 0.21875,
+          "average_disk_io_utilization": 0.031990319999999996,
+          "resource_imbalance_score": 0.09571733187847366,
+          "peak_temperature_c": 48.18566078632973,
+          "average_thermal_imbalance_std": 0.7403431052768253,
+          "cumulative_hotspot_events": 0,
+          "average_total_power_w": 611.5766666666666,
+          "energy_kwh": 1.2741180555555554,
+          "cumulative_reward": 114.56923126875557
+        }
+      ],
+      "metrics": {
+        "acceptance_rate": 1.0,
+        "rejection_rate": 0.0,
+        "total_placed_vms": 15.0,
+        "total_rejected_vms": 0.0,
+        "average_cpu_utilization": 0.2481,
+        "average_ram_utilization": 0.2188,
+        "average_disk_io_utilization": 0.032,
+        "resource_imbalance_score": 0.0957,
+        "peak_temperature_c": 48.19,
+        "average_thermal_imbalance_std": 0.7403,
+        "cumulative_hotspot_events": 0.0,
+        "average_total_power_w": 611.58,
+        "energy_kwh": 1.27412,
+        "cumulative_reward": 114.569
+      },
+      "execution_time_s": 0.181,
+      "pareto_optimal": true,
+      "composite_score": 0.0,
+      "rank": 2
+    }
+  ],
+  "pareto_ids": [
+    "trial_01",
+    "trial_02"
+  ],
+  "best_per_objective": {
+    "energy_kwh": {
+      "trial_id": "trial_01",
+      "value": 1.27412,
+      "params": {
+        "alpha": 0.05,
+        "gamma": 0.95,
+        "initial_epsilon": 1.0,
+        "epsilon_decay": 0.99,
+        "w_temp": 4.0,
+        "w_imbalance": 3.0,
+        "w_new_hotspot": 15.0,
+        "w_energy": 1.0,
+        "w_resource_balance": 1.5,
+        "w_disk_penalty": 2.0
+      }
+    },
+    "thermal_imbalance": {
+      "trial_id": "trial_01",
+      "value": 0.7403,
+      "params": {
+        "alpha": 0.05,
+        "gamma": 0.95,
+        "initial_epsilon": 1.0,
+        "epsilon_decay": 0.99,
+        "w_temp": 4.0,
+        "w_imbalance": 3.0,
+        "w_new_hotspot": 15.0,
+        "w_energy": 1.0,
+        "w_resource_balance": 1.5,
+        "w_disk_penalty": 2.0
+      }
+    },
+    "rejection_rate": {
+      "trial_id": "trial_01",
+      "value": 0.0,
+      "params": {
+        "alpha": 0.05,
+        "gamma": 0.95,
+        "initial_epsilon": 1.0,
+        "epsilon_decay": 0.99,
+        "w_temp": 4.0,
+        "w_imbalance": 3.0,
+        "w_new_hotspot": 15.0,
+        "w_energy": 1.0,
+        "w_resource_balance": 1.5,
+        "w_disk_penalty": 2.0
+      }
+    }
+  },
+  "tradeoff_disclaimer": "No single configuration is universally optimal across conflicting objectives. Pareto-optimal trials represent non-dominated trade-offs across your selected goals."
+}

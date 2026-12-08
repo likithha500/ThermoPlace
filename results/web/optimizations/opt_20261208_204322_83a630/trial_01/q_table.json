@@ -1,0 +1,458 @@
+{
+  "version": "2.0",
+  "algorithm": "Q-Learning",
+  "feature_set": "cpu_ram_disk",
+  "state_dim": 8,
+  "state_schema": [
+    "vm_cpu",
+    "vm_ram",
+    "vm_disk",
+    "host_cpu",
+    "host_ram",
+    "host_disk",
+    "host_temp",
+    "dc_thermal"
+  ],
+  "action_space": "eligible_hosts_plus_reject",
+  "hyperparameters": {
+    "learning_rate": 0.05,
+    "discount_factor": 0.95,
+    "epsilon": 0.9801,
+    "min_epsilon": 0.05,
+    "epsilon_decay": 0.99,
+    "seed": 42
+  },
+  "state_config": {
+    "vm_cpu_thresholds": [
+      2.0,
+      4.0
+    ],
+    "vm_ram_thresholds": [
+      4.0,
+      16.0
+    ],
+    "vm_disk_thresholds": [
+      1000.0,
+      10000.0
+    ],
+    "host_cpu_thresholds": [
+      0.4,
+      0.7
+    ],
+    "host_ram_thresholds": [
+      0.4,
+      0.7
+    ],
+    "host_disk_thresholds": [
+      0.4,
+      0.7
+    ],
+    "host_temp_thresholds": [
+      55.0,
+      65.0,
+      75.0
+    ],
+    "hotspot_threshold_c": 75.0,
+    "warm_threshold_c": 65.0
+  },
+  "training_metadata": {
+    "opt_id": "opt_20261208_204322_83a630",
+    "trial_id": "trial_01",
+    "train_seed": 42
+  },
+  "num_entries": 28,
+  "entries": [
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.356095222120956
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.3780551657058531
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.37427361731763537
+    },
+    {
+      "state": [
+        "LARGE",
+        "MEDIUM",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.35939433238564
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.38190203748465673
+    },
+    {
+      "state": [
+        "LARGE",
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "REJECT",
+      "q_value": -0.5
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.41160603624401415
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.3908161313157181
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.4030008469837837
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.7468820913302858
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.36797040665051295
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.3698030813955961
+    },
+    {
+      "state": [
+        "MEDIUM",
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.2862413159026648
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "LARGE",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.37662279040432156
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "LARGE",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.4095072619589753
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.35365056052912597
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.3650886312219769
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.2314836489469866
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.3982589856272647
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.7321483523745114
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.3819831095346159
+    },
+    {
+      "state": [
+        "SMALL",
+        "MEDIUM",
+        "SMALL",
+        "MEDIUM",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.3673908481282571
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "SMALL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.23200967999860983
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H0",
+      "q_value": 0.408544787702595
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R0_H1",
+      "q_value": 0.38270305677219696
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.39419288466558094
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "SMALL",
+        "LOW",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H1",
+      "q_value": 0.40126682300969363
+    },
+    {
+      "state": [
+        "SMALL",
+        "SMALL",
+        "SMALL",
+        "MEDIUM",
+        "LOW",
+        "LOW",
+        "COOL",
+        "COOL"
+      ],
+      "action": "R1_H0",
+      "q_value": 0.37446718721083716
+    }
+  ]
+}
